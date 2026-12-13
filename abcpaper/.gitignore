@@ -1,3 +1,11 @@
 abcp
 abcview
 src/*.o
+report/node_modules/
+report/data/
+report/build/
+movie/node_modules/
+movie/frames/
+movie/*.mp4
+movie/stills/
+movie/*.srt

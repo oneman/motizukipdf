@@ -28,6 +28,7 @@
 #include "tensor.h"
 #include "params.h"
 #include "status.h"
+#include "saving.h"
 
 #define PI 3.14159265358979323846
 #define CW 1280.0
@@ -103,7 +104,8 @@ static double g_eta = 0.3;
 /* ======================= views ======================= */
 typedef void (*viewfn)(cairo_t *);
 static void v_triples(cairo_t *), v_probes(cairo_t *), v_witt(cairo_t *), v_vanish(cairo_t *), v_signs(cairo_t *),
-            v_unitri(cairo_t *), v_hermite(cairo_t *), v_points(cairo_t *), v_ladder(cairo_t *), v_status(cairo_t *);
+            v_unitri(cairo_t *), v_hermite(cairo_t *), v_points(cairo_t *), v_ladder(cairo_t *), v_status(cairo_t *),
+            v_sweep(cairo_t *), v_margin(cairo_t *), v_cross(cairo_t *);
 static const struct { const char *sect, *title; viewfn fn; } VIEWS[] = {
     { "Sections 1.3, 13.1", "Triples a + b = c and the ranges I_j of Theorem D", v_triples },
     { "Section 4", "E-grouping, integral probes and the local saving (2.1)", v_probes },
@@ -115,6 +117,9 @@ static const struct { const char *sect, *title; viewfn fn; } VIEWS[] = {
     { "Sections 11-12", "Four points, the distinguished position and Figure 5", v_points },
     { "Sections 8, 12, Appendix A", "How large every constant is", v_ladder },
     { "abcp status", "What is computed and what is only described", v_status },
+    { "Section 4.3, (2.1): abcp sweep", "The local saving at real triples: it fails at every one tested", v_sweep },
+    { "Section 4.3, (2.1): abcp saving", "The margin over E and the base b, and what it is made of", v_margin },
+    { "Sections 4.1-4.3: abcp saving", "Where the saving starts: the same shape scaled up", v_cross },
 };
 #define NVIEWS ((int)(sizeof VIEWS / sizeof VIEWS[0]))
 
@@ -126,7 +131,7 @@ static void frame(cairo_t *cr, int k)
     txt(cr, CW - 40, 52, 14, 0, 2, "view %d of %d", k + 1, NVIEWS);
     line(cr, 40, 92, CW - 40, 92, RULE, 1, 0);
     col(cr, MUTED);
-    txt(cr, 40, CH - 18, 12, 0, 0, "abcview · keys 1-9, 0 choose a view · arrows or space step · r re-rolls random data · q quits");
+    txt(cr, 40, CH - 18, 12, 0, 0, "abcview · keys 1-9, 0, s, m, l choose a view · arrows or space step · r re-rolls · t next record triple · q quits");
     txt(cr, CW - 40, CH - 18, 12, 0, 2, "computed by the abcp library (abcpaper/src)");
 }
 
@@ -673,6 +678,246 @@ static void v_status(cairo_t *cr)
 }
 
 /* ======================= drivers ======================= */
+/* ---- 11-13. the local saving (2.1) at real triples, its margin and the crossover ---- */
+static int g_rec = 0;                 /* which record triple views 12 and 13 show (key t steps) */
+typedef struct { double H, q, nu, heur, eta; int rec, E; uint64_t b; } sw_pt;
+static sw_pt *SW; static long SW_n = -1; static double SW_recipe_min;
+static void sweep_once(void)
+{
+    if (SW_n >= 0) return;
+    if (T_n < 0) { T_hits = malloc(sizeof(hit) * 20000); T_n = abc_search(g_N, 1.0, T_hits, 20000, &T_h1); if (T_n > 20000) T_n = 20000; }
+    SW = calloc((size_t)(T_n + sv_nrecords), sizeof(sw_pt)); SW_n = 0; SW_recipe_min = INFINITY;
+    char err[256];
+    for (long i = 0; i < T_n + sv_nrecords; i++) {
+        triple t; triple_init(&t); int ok;
+        if (i < sv_nrecords) ok = triple_parse(&t, sv_records[i][0], sv_records[i][1], sv_records[i][2], err, sizeof err);
+        else { if (T_hits[i - sv_nrecords].q < 1.1) { triple_clear(&t); continue; } ok = triple_set_u64(&t, T_hits[i - sv_nrecords].a, T_hits[i - sv_nrecords].b, err, sizeof err); }
+        if (ok) {
+            shape s; shape_from_triple(&t, &s);
+            double em = shape_eta_max(&s) * (1 - 1e-12), eta = g_eta < em ? g_eta : em;
+            sv_res r; sv_best(&s, eta, eta / 1000, 40, 0, &r);
+            sw_pt *p = &SW[SW_n++]; p->H = s.H; p->q = s.q; p->nu = r.nu; p->heur = r.heur / s.H; p->eta = eta; p->rec = i < sv_nrecords; p->E = r.E; p->b = r.b;
+            if (i < sv_nrecords) { sv_res rr; if (sv_recipe(&s, eta, 0, &rr) && rr.nu < SW_recipe_min) SW_recipe_min = rr.nu; }
+        }
+        triple_clear(&t);
+    }
+}
+static void v_sweep(cairo_t *cr)
+{
+    sweep_once();
+    double x0 = 100, y0 = 120, w = 760, h = 560, Hmax = 50, ylo = -0.45, yhi = 1.05;
+    #define SX(H) (x0 + (H) / Hmax * w)
+    #define SY(v) (y0 + h - ((v) - ylo) / (yhi - ylo) * h)
+    rect(cr, x0, y0, w, h, 0xffffff, RULE);
+    for (double v = -0.4; v <= 1.0 + 1e-9; v += 0.1) { line(cr, x0, SY(v), x0 + w, SY(v), fabs(v) < 1e-9 ? MUTED : 0xeef0f3, 1, 0); col(cr, MUTED); txt(cr, x0 - 8, SY(v) + 4, 12, 0, 2, "%+.1f", fabs(v) < 1e-9 ? 0.0 : v); }
+    for (int H = 0; H <= 50; H += 10) { line(cr, SX(H), y0 + h, SX(H), y0 + h + 4, MUTED, 1, 0); col(cr, MUTED); txt(cr, SX(H), y0 + h + 18, 12, 0, 1, "%d", H); }
+    col(cr, INK); txt(cr, x0 + w / 2, y0 + h + 40, 13, 0, 1, "H = log c   (c up to %.0e from the search, the 13 records above)", (double)g_N);
+    cairo_save(cr); cairo_translate(cr, x0 - 58, y0 + h / 2); cairo_rotate(cr, -PI / 2); col(cr, INK); txt(cr, 0, 0, 13, 0, 1, "sum over places / (T H)   (2.1) needs <= -eta/4"); cairo_restore(cr);
+    /* the band of targets -eta/4 */
+    line(cr, x0, SY(-g_eta / 4), x0 + w, SY(-g_eta / 4), PURPLE, 1.5, 1);
+    long nhold = 0, nneg = 0; double bestnu = INFINITY;
+    for (long i = 0; i < SW_n; i++) {
+        sw_pt *p = &SW[i];
+        if (p->H > Hmax) continue;
+        double yh = SY(p->heur), yb = SY(p->nu > yhi - 0.02 ? yhi - 0.02 : p->nu);
+        cola(cr, p->rec ? ORANGE : BLUE, 0.25); cairo_set_line_width(cr, 1); cairo_move_to(cr, SX(p->H), yh); cairo_line_to(cr, SX(p->H), yb); cairo_stroke(cr);
+        cola(cr, p->rec ? ORANGE : BLUE, 0.9); cairo_new_path(cr); cairo_arc(cr, SX(p->H), yh, p->rec ? 3.2 : 2.2, 0, 2 * PI); cairo_set_line_width(cr, 1.2); cairo_stroke(cr);
+        dot(cr, SX(p->H), yb, p->rec ? 4.2 : 2.8, p->rec ? ORANGE : BLUE);
+        nhold += p->nu <= -p->eta / 4; nneg += p->nu < 0; if (p->nu < bestnu) bestnu = p->nu;
+    }
+    /* legend */
+    double lx = SX(22), ly = SY(-0.27);
+    rect(cr, lx - 10, ly - 16, x0 + w - lx, 96, 0xffffff, RULE);
+    dot(cr, lx, ly - 4, 4, ORANGE); col(cr, INK); txt(cr, lx + 10, ly, 12, 0, 0, "record triples (quality > 1.5)");
+    dot(cr, lx, ly + 16, 3, BLUE); col(cr, INK); txt(cr, lx + 10, ly + 20, 12, 0, 0, "abc hits with quality >= 1.1, c <= %.0e", (double)g_N);
+    col(cr, INK); cairo_new_path(cr); cairo_arc(cr, lx, ly + 36, 3, 0, 2 * PI); cairo_set_line_width(cr, 1.2); cairo_stroke(cr);
+    txt(cr, lx + 10, ly + 40, 12, 0, 0, "hollow: the heuristic (R - log B)/2H; filled: exact, best E, b");
+    line(cr, lx - 5, ly + 56, lx + 5, ly + 56, PURPLE, 1.5, 1);
+    col(cr, INK); txt(cr, lx + 10, ly + 60, 12, 0, 0, "needed at eta = %.2g: -eta/4 = %.3f (less at lower quality)", g_eta, -g_eta / 4);
+    /* panel */
+    double px = 900, py = 130;
+    col(cr, INK); txt(cr, px, py, 16, 1, 0, "%ld real triples", SW_n); py += 26;
+    col(cr, RED); txt(cr, px, py, 14, 1, 0, "(2.1) holds at %ld of them", nhold); py += 20;
+    col(cr, INK); txt(cr, px, py, 13, 0, 0, "the sum is negative at %ld", nneg); py += 20;
+    txt(cr, px, py, 13, 0, 0, "smallest: %+.4f H", bestnu); py += 30;
+    col(cr, INK);
+    py = para(cr, px, py, 340, 12.5,
+              "Best choice: E from 2 to 40, every base b = ceil(c^(1/k)), J0 = 0 and T -> infinity, the most favourable values. "
+              "The vertical strokes are the overheads the heuristic leaves out: each factor G_le = 1 still takes a whole digit, the top "
+              "digits of the others are part empty, the T spare degrees cost log b, and a small E loses part of the saving at p | abc.");
+    py += 10; col(cr, ORANGE);
+    py = para(cr, px, py, 340, 12.5, "The paper's own recipe (E = ceil(3000/eta), so b = 2) is far off this chart:");
+    col(cr, INK); txt(cr, px, py + 2, 13, 1, 0, "at least %+.3g H at the records", SW_recipe_min); py += 30;
+    col(cr, MUTED);
+    para(cr, px, py, 340, 12, "The paper never asks for (2.1) here: Proposition 4.1 starts at H >= H_min, and (4.2) alone needs H >= 6.1e14. "
+                               "View l shows where, for each record shape, the saving starts to hold.");
+    #undef SX
+    #undef SY
+}
+
+/* margin colours: blue where (2.1) holds, red where it fails, by how much */
+static void margin_col(cairo_t *cr, double m)
+{
+    double t;
+    if (m <= 0) { t = fmin(1, -m / 0.15); cairo_set_source_rgb(cr, 0.93 - 0.78 * t, 0.94 - 0.55 * t, 0.96 - 0.08 * t); }
+    else { t = fmin(1, log10(1 + m / 0.02) / log10(1 + 100 / 0.02)); cairo_set_source_rgb(cr, 0.98 - 0.12 * t, 0.90 - 0.75 * t, 0.88 - 0.75 * t); }
+}
+static triple MV_t; static shape MV_s; static int MV_rec = -1; static double MV_eta;
+static void mv_load(void)
+{
+    if (MV_rec == g_rec) return;
+    char err[256];
+    if (MV_rec >= 0) triple_clear(&MV_t);
+    triple_init(&MV_t); triple_parse(&MV_t, sv_records[g_rec][0], sv_records[g_rec][1], sv_records[g_rec][2], err, sizeof err);
+    shape_from_triple(&MV_t, &MV_s);
+    double em = shape_eta_max(&MV_s) * (1 - 1e-12); MV_eta = g_eta < em ? g_eta : em;
+    MV_rec = g_rec;
+}
+static void decomp_bars(cairo_t *cr, double x, double y, double w, double h, const sv_res *r, double H, const char *title)
+{
+    const char *lab[] = { "heuristic", "eps, size", "empty G", "top digit", "log b", "grouping", "rounding", "sum" };
+    double v[8] = { r->heur / H, r->d_size / H, r->d_empty / H, r->d_partial / H, r->d_norm / H, r->d_group / H, (r->d_efin + r->d_rfin + r->d_rinf) / H, r->nu };
+    double lo = -0.3, hi = 0.35, cum = 0;
+    for (int i = 0; i < 7; i++) { cum += v[i]; if (cum > hi) hi = cum; if (cum < lo) lo = cum; }
+    if (v[7] > hi) hi = v[7];
+    hi += 0.05;
+    #define WY(q) (y + h - ((q) - lo) / (hi - lo) * h)
+    rect(cr, x, y, w, h, 0xffffff, RULE);
+    col(cr, INK); txt(cr, x, y - 10, 14, 1, 0, "%s", title);
+    line(cr, x, WY(0), x + w, WY(0), MUTED, 1, 0);
+    line(cr, x, WY(-r->zeta), x + w, WY(-r->zeta), PURPLE, 1.5, 1);
+    col(cr, PURPLE); txt(cr, x + w - 6, WY(-r->zeta) + 14, 11, 0, 2, "needed: %.3f", -r->zeta);
+    double bw = w / 8; cum = 0;
+    for (int i = 0; i < 8; i++) {
+        double a = i < 7 ? cum : 0, b = i < 7 ? cum + v[i] : v[7];
+        double bx = x + bw * i + bw * 0.15, top = WY(a > b ? a : b), ht = fabs(WY(a) - WY(b)); if (ht < 1.5) ht = 1.5;
+        unsigned f = i == 7 ? (r->holds ? 0x93c5fd : 0xfdba74) : (v[i] > 0 ? 0xfca5a5 : 0x86efac), s = i == 7 ? (r->holds ? BLUE : ORANGE) : (v[i] > 0 ? RED : GREEN);
+        rect(cr, bx, top, bw * 0.7, ht, f, s);
+        col(cr, INK); txt(cr, bx + bw * 0.35, y + h + 15, 10.5, i == 7, 1, "%s", lab[i]);
+        col(cr, MUTED); txt(cr, bx + bw * 0.35, top - 4, 10.5, 0, 1, "%+.3f", v[i]);
+        if (i < 7) cum = b;
+    }
+    #undef WY
+}
+static void v_margin(cairo_t *cr)
+{
+    mv_load();
+    const shape *s = &MV_s; double eta = MV_eta;
+    int Emax = 16; long ks[64]; uint64_t bs[64]; int nk = 0;
+    { u128 prev = 0; for (long k = 1; nk < 64; k++) { sv_par P = { eta, eta / 1000, 2, k, 0, 0 }; sv_res r; if (!sv_eval(s, &P, &r)) break; if (r.b != prev) { ks[nk] = k; bs[nk] = r.b; nk++; prev = r.b; } if (r.b == 2) break; } }
+    col(cr, INK); txt(cr, 40, 122, 15, 1, 0, "%s", s->name);
+    col(cr, MUTED); txt(cr, 40, 142, 12.5, 0, 0, "H = %.3f, R = %.3f, quality %.4f, tested at eta = %.3g (needs sum <= %.4f H).  Key t: next record triple.", s->H, s->R, s->q, eta, -eta / 4);
+    double x0 = 110, y0 = 196, gw = 600, gh = 450, cw = gw / nk, ch = gh / (Emax - 1);
+    sv_res best; memset(&best, 0, sizeof best); int have = 0;
+    for (int E = 2; E <= Emax; E++) for (int i = 0; i < nk; i++) {
+        sv_par P = { eta, eta / 1000, E, ks[i], 0, 0 }; sv_res r; sv_eval(s, &P, &r);
+        double X = x0 + i * cw, Y = y0 + (E - 2) * ch;
+        margin_col(cr, r.nu + r.zeta); cairo_rectangle(cr, X + 1, Y + 1, cw - 2, ch - 2); cairo_fill(cr);
+        if (!r.ok_max) { col(cr, 0x7f1d1d); cairo_set_line_width(cr, 1); cairo_move_to(cr, X + cw / 2 - 3, Y + ch / 2 - 3); cairo_line_to(cr, X + cw / 2 + 3, Y + ch / 2 + 3); cairo_move_to(cr, X + cw / 2 + 3, Y + ch / 2 - 3); cairo_line_to(cr, X + cw / 2 - 3, Y + ch / 2 + 3); cairo_stroke(cr); }
+        if (!have || r.ok_max > best.ok_max || (r.ok_max == best.ok_max && r.total < best.total)) { best = r; have = 1; }
+    }
+    for (int i = 0; i < nk; i++) if (best.b == bs[i]) {
+        double X = x0 + i * cw, Y = y0 + (best.E - 2) * ch;
+        col(cr, INK); cairo_set_line_width(cr, 2.5); cairo_rectangle(cr, X + 1, Y + 1, cw - 2, ch - 2); cairo_stroke(cr);
+    }
+    for (int E = 2; E <= Emax; E++) { col(cr, MUTED); txt(cr, x0 - 8, y0 + (E - 2) * ch + ch / 2 + 4, 11.5, 0, 2, "%d", E); }
+    for (int i = 0; i < nk; i++) {
+        char b[32]; if (bs[i] < 100000) snprintf(b, sizeof b, "%llu", (unsigned long long)bs[i]); else snprintf(b, sizeof b, "%.1e", (double)bs[i]);
+        cairo_save(cr); cairo_translate(cr, x0 + i * cw + cw / 2 + 4, y0 + gh + 8); cairo_rotate(cr, -PI / 4); col(cr, MUTED); txt(cr, 0, 0, 11, 0, 2, "%s", b); cairo_restore(cr);
+    }
+    col(cr, INK); txt(cr, x0 + gw / 2, y0 + gh + 62, 12.5, 0, 1, "base b = ceil(c^(1/k)), k = 1, 2, ... (left: b = c)");
+    cairo_save(cr); cairo_translate(cr, x0 - 40, y0 + gh / 2); cairo_rotate(cr, -PI / 2); col(cr, INK); txt(cr, 0, 0, 12.5, 0, 1, "E, the largest exponent group (4.3)"); cairo_restore(cr);
+    /* colour key */
+    double kx = x0, ky = y0 - 18;
+    for (int i = 0; i < 120; i++) { double m = i < 20 ? -0.15 + i * 0.0075 : pow(10, (i - 20) / 100.0 * log10(1 + 100 / 0.02)) * 0.02 - 0.02; margin_col(cr, m); cairo_rectangle(cr, kx + i * 2.2, ky - 8, 2.3, 9); cairo_fill(cr); }
+    col(cr, MUTED); txt(cr, kx + 268, ky, 11, 0, 0, "blue: (2.1) holds, red: fails (by 0.01 H ... 100 H);  x: bound 3H at infinity fails;  box: best");
+    decomp_bars(cr, 770, 220, 480, 290, &best, s->H, "the best cell, split as in `abcp saving` (x H)");
+    col(cr, INK);
+    double py = para(cr, 770, 570, 480, 12.5,
+         "Left to right in the bars: the paper's heuristic net saving (R - log B)/2, then what the exact sum adds to it. A larger E saves more at p | abc "
+         "but adds factors G_le = 1, each a whole digit; a larger b makes every digit cost more. No cell is blue at any real record triple.");
+    (void)py;
+}
+
+static void v_cross(cairo_t *cr)
+{
+    mv_load();
+    const shape *s = &MV_s; double eta = MV_eta;
+    static int cached = -1; static double xs[200], yb[200], yr[200]; static int n; static sv_cross X;
+    if (cached != g_rec) {
+        n = 0;
+        for (int i = 0; i <= 15 * 10; i++) {
+            double lam = pow(10, i / 10.0); shape sc; shape_scale(s, lam, &sc); sv_res rb, rr;
+            sv_best(&sc, eta, eta / 1000, 40, 0, &rb);
+            xs[n] = log10(sc.H); yb[n] = rb.nu; yr[n] = sv_recipe(&sc, eta, 0, &rr) ? rr.nu : NAN; n++;
+            if (log10(sc.H) > 16) break;
+        }
+        sv_crossover(s, eta, 40, 1e14, &X);
+        cached = g_rec;
+    }
+    col(cr, INK); txt(cr, 40, 122, 15, 1, 0, "%s, scaled up", s->name);
+    col(cr, MUTED); txt(cr, 40, 142, 12.5, 0, 0, "Every log p is multiplied by lambda: quality and exponent pattern stay, H grows. Sizes only, as in `triple --hypothetical`.  Key t: next record.");
+    double x0 = 100, y0 = 175, w = 760, h = 440, xlo = 1, xhi = 16, ylo = -0.3, yhi = 0.6;
+    #define CX(v) (x0 + ((v) - xlo) / (xhi - xlo) * w)
+    #define CY(v) (y0 + h - ((v) - ylo) / (yhi - ylo) * h)
+    rect(cr, x0, y0, w, h, 0xffffff, RULE);
+    for (double v = -0.3; v <= yhi + 1e-9; v += 0.1) { line(cr, x0, CY(v), x0 + w, CY(v), fabs(v) < 1e-9 ? MUTED : 0xeef0f3, 1, 0); col(cr, MUTED); txt(cr, x0 - 8, CY(v) + 4, 12, 0, 2, "%+.1f", fabs(v) < 1e-9 ? 0.0 : v); }
+    for (int e = 1; e <= 16; e++) { line(cr, CX(e), y0 + h, CX(e), y0 + h + 4, MUTED, 1, 0); col(cr, MUTED); txt(cr, CX(e), y0 + h + 18, 12, 0, 1, "10^%d", e); }
+    col(cr, INK); txt(cr, x0 + w / 2, y0 + h + 40, 13, 0, 1, "H = log c (log scale)");
+    cairo_save(cr); cairo_translate(cr, x0 - 58, y0 + h / 2); cairo_rotate(cr, -PI / 2); col(cr, INK); txt(cr, 0, 0, 13, 0, 1, "sum over places / (T H)"); cairo_restore(cr);
+    line(cr, x0, CY(-eta / 4), x0 + w, CY(-eta / 4), PURPLE, 1.5, 1);
+    col(cr, PURPLE); txt(cr, x0 + w - 6, CY(-eta / 4) + 16, 12, 0, 2, "needed: -eta/4 = %.3f", -eta / 4);
+    line(cr, x0, CY(-(1 - 1 / s->q) / 2), x0 + w, CY(-(1 - 1 / s->q) / 2), 0x9ca3af, 1, 1);
+    col(cr, MUTED); txt(cr, CX(3.2), CY(-(1 - 1 / s->q) / 2) + 15, 11.5, 0, 0, "the heuristic limit (R - H)/2H = %.3f", -(1 - 1 / s->q) / 2);
+    cairo_save(cr); cairo_rectangle(cr, x0, y0, w, h); cairo_clip(cr);
+    int pen = 0; col(cr, BLUE); cairo_set_line_width(cr, 2.5);
+    for (int i = 0; i < n; i++) { double Y = CY(fmin(yb[i], yhi + 0.05)); if (!pen) { cairo_move_to(cr, CX(xs[i]), Y); pen = 1; } else cairo_line_to(cr, CX(xs[i]), Y); }
+    cairo_stroke(cr);
+    pen = 0; col(cr, ORANGE); cairo_set_line_width(cr, 2.5);
+    for (int i = 0; i < n; i++) { if (isnan(yr[i])) continue; double Y = CY(fmin(yr[i], yhi + 0.05)); if (!pen) { cairo_move_to(cr, CX(xs[i]), Y); pen = 1; } else cairo_line_to(cr, CX(xs[i]), Y); }
+    cairo_stroke(cr);
+    cairo_restore(cr);
+    col(cr, BLUE); txt(cr, CX(2.6), CY(0.45), 12.5, 1, 0, "best free E and b");
+    col(cr, ORANGE); txt(cr, CX(8.6), CY(0.45), 12.5, 1, 0, "the paper's recipe, E = ceil(3000/eta)");
+    struct { double H; const char *lab; unsigned c; } M[] = {
+        { s->H, "this triple", INK }, { X.H_neg, "sum < 0", BLUE }, { X.H_free, "(2.1), best choice", BLUE },
+        { X.H_recipe, "(2.1), recipe", ORANGE }, { X.H_42, "(4.2)", RED } };
+    for (int i = 0; i < 5; i++) {
+        if (!isfinite(M[i].H) || log10(M[i].H) < xlo || log10(M[i].H) > xhi) continue;
+        double Xp = CX(log10(M[i].H));
+        line(cr, Xp, y0, Xp, y0 + h, M[i].c, 1.2, 1);
+        cairo_save(cr); cairo_translate(cr, Xp - 4, y0 + 8 + (i % 2) * 0); cairo_rotate(cr, -PI / 2); col(cr, M[i].c); txt(cr, 0, 0, 11.5, 1, 2, "%s", M[i].lab); cairo_restore(cr);
+    }
+    col(cr, MUTED);
+    para(cr, x0, y0 + h + 62, w, 12,
+         "Best: E in 2..40 and bases b from 2 up, J0 = 0, T -> infinity. Recipe: eps = eta/1000, E = ceil(3/eps), k = ceil((U0 + 2)/eps), "
+         "so b = 2 until H > k log 2. The paper's recipe curve starts near 10^6 H at the real triple and falls through the target near H = 10^8.");
+    #undef CX
+    #undef CY
+    double px = 900, py = 190;
+    col(cr, INK); txt(cr, px, py, 15, 1, 0, "The height ladder at eta = %.3g", eta); py += 28;
+    struct { const char *a; double H; unsigned c; } L[] = {
+        { "this triple", s->H, INK }, { "best E, b: sum < 0", X.H_neg, BLUE }, { "best E, b: (2.1)", X.H_free, BLUE },
+        { "paper's recipe: (2.1)", X.H_recipe, ORANGE }, { "paper's (4.2) holds", X.H_42, RED } };
+    for (int i = 0; i < 5; i++) {
+        col(cr, L[i].c); txt(cr, px, py, 13, 1, 0, "%s", L[i].a);
+        double d = L[i].H / log(10.0);
+        col(cr, INK);
+        if (!isfinite(L[i].H)) txt(cr, px + 200, py, 13, 0, 0, "beyond the scan");
+        else if (L[i].H < 1e5) txt(cr, px + 200, py, 13, 0, 0, "H = %.1f", L[i].H);
+        else txt(cr, px + 200, py, 13, 0, 0, "H = %.2e", L[i].H);
+        col(cr, MUTED);
+        if (isfinite(L[i].H)) { if (d < 1e5) txt(cr, px + 200, py + 16, 11.5, 0, 0, "c ~ 10^%.1f", d); else txt(cr, px + 200, py + 16, 11.5, 0, 0, "c ~ 10^(%.2e)", d); }
+        py += 40;
+    }
+    col(cr, INK);
+    py = para(cr, px, py + 6, 345, 12.5,
+              "Theorem 2.1's H_min lies far beyond (4.2) (Section 8, Appendix A, view 9). The record shapes satisfy (2.1) from H between about 60 and "
+              "2000 once E and b are free, and from about 10^8 to 10^9 with the paper's E: still millions of times below what (4.2) asks.");
+    py += 6; col(cr, MUTED);
+    para(cr, px, py, 345, 12, "So failure at real triples is what the construction predicts: its overheads are fixed in nats while the saving grows like H.");
+}
+
 static void draw(cairo_t *cr, int k, double w, double h)
 {
     double s = fmin(w / CW, h / CH);
@@ -748,6 +993,10 @@ static int run_window(int k)
             else if (ks == 0xff51 || ks == 0xff55) { k = (k + NVIEWS - 1) % NVIEWS; redraw = 1; }
             else if (ks >= '1' && ks <= '9' && ks - '1' < (unsigned)NVIEWS) { k = (int)(ks - '1'); redraw = 1; }
             else if (ks == '0' && NVIEWS >= 10) { k = 9; redraw = 1; }
+            else if (ks == 's' && NVIEWS >= 11) { k = 10; redraw = 1; }
+            else if (ks == 'm' && NVIEWS >= 12) { k = 11; redraw = 1; }
+            else if (ks == 'l' && NVIEWS >= 13) { k = 12; redraw = 1; }
+            else if (ks == 't') { g_rec = (g_rec + 1) % sv_nrecords; redraw = 1; }
             else if (ks == 'r') { g_seed = g_seed * 6364136223846793005ULL + 1442695040888963407ULL; redraw = 1; }
             break; }
         case XCB_CLIENT_MESSAGE:

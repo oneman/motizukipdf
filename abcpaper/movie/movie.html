@@ -1,0 +1,614 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>The local saving (2.1) at real abc triples</title>
+<style>html,body{margin:0;background:#0b0b0b}canvas{display:block}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+/*
+ * The movie on the local saving (2.1) of OpenAI's "The abc conjecture" (11 Dec 2026) at real triples.
+ * Deterministic: window.frame(t) draws the frame at time t (seconds) and returns it as a JPEG data URL.
+ * Every number comes from window.DATA, which build.js fills from the --json output of abcp
+ * (abcpaper/report/data/*.json). Drawing is done in a 1280×720 coordinate space, scaled to the canvas.
+ */
+'use strict';
+const W = 1280, H = 720;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const SANS = 'Inter, "DejaVu Sans", sans-serif', SERIF = '"Source Serif 4", "DejaVu Serif", serif', MONO = '"DejaVu Sans Mono", monospace';
+/* dataviz reference palette, dark steps (validated on the dark surface: all checks pass) */
+const C = {
+  bg: '#0b0b0b', surf: '#191919', surf2: '#202020', ink: '#efefef', ink2: '#9c9c9c', grid: '#303030', axis: '#5a5a5a', mid: '#383838',
+  blue: '#338ced', orange: '#e76624', violet: '#9887ef', red: '#eb6263', good: '#0aac23', blueD: '#1757ac',
+};
+
+/* ------------------------------------------------------------------ easing and drawing helpers */
+const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : (u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+const ap = (t, t0, d = 0.6) => ease((t - t0) / d);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lin = (a, b, A, B) => v => A + (v - a) / (b - a) * (B - A);
+const pulse = (t, p = 1.4) => 0.5 + 0.5 * Math.sin(2 * Math.PI * t / p);
+
+function font(size, fam, weight = 400, italic = false) { return `${italic ? 'italic ' : ''}${weight} ${size}px ${fam}`; }
+function text(s, x, y, { size = 20, fam = SANS, color = C.ink, align = 'left', weight = 400, alpha = 1, italic = false } = {}) {
+  if (alpha <= 0) return; ctx.save(); ctx.globalAlpha = alpha; ctx.font = font(size, fam, weight, italic); ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillText(s, x, y); ctx.restore();
+}
+function tw(s, size, fam = SANS, weight = 400) { ctx.font = font(size, fam, weight); return ctx.measureText(s).width; }
+function wrap(s, maxW, size, fam = SANS, weight = 400) {
+  ctx.font = font(size, fam, weight); const words = s.split(' '); const lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur); return lines;
+}
+function para(s, x, y, maxW, { size = 18, fam = SANS, color = C.ink, lh = 1.4, alpha = 1, weight = 400 } = {}) {
+  const lines = wrap(s, maxW, size, fam, weight); lines.forEach((l, i) => text(l, x, y + i * size * lh, { size, fam, color, alpha, weight })); return lines.length * size * lh;
+}
+/* math text: x^{..}, x_{..}, x^12, x_ℓ (one run of digits or one character), nested */
+function mparse(s, lvl = 0, out = []) {
+  let i = 0, buf = '';
+  const flush = () => { if (buf) { out.push({ t: buf, lvl }); buf = ''; } };
+  while (i < s.length) {
+    const ch = s[i];
+    if ((ch === '^' || ch === '_') && i + 1 < s.length) {
+      flush(); const nl = lvl + (ch === '^' ? 1 : -1); let arg;
+      if (s[i + 1] === '{') { let d = 0, j = i + 1; for (; j < s.length; j++) { if (s[j] === '{') d++; else if (s[j] === '}' && --d === 0) break; } arg = s.slice(i + 2, j); i = j + 1; }
+      else if (/\d/.test(s[i + 1])) { let j = i + 1; while (j < s.length && /\d/.test(s[j])) j++; arg = s.slice(i + 1, j); i = j; }
+      else { arg = [...s.slice(i + 1)][0]; i += 1 + arg.length; }
+      mparse(arg, nl, out);
+    } else { buf += ch; i++; }
+  }
+  flush(); return out;
+}
+function mlayout(s, size, fam) {
+  const segs = mparse(s); let w = 0;
+  for (const g of segs) { const d = Math.abs(g.lvl); g.size = size * (d === 0 ? 1 : d === 1 ? 0.66 : 0.52); g.dy = g.lvl > 0 ? -size * (g.lvl === 1 ? 0.36 : 0.56) : g.lvl < 0 ? size * (g.lvl === -1 ? 0.2 : 0.32) : 0; ctx.font = font(g.size, fam); g.x = w; g.w = ctx.measureText(g.t).width; w += g.w; }
+  return { segs, w };
+}
+function mt(s, x, y, { size = 22, fam = SERIF, color = C.ink, align = 'left', alpha = 1 } = {}) {
+  const L = mlayout(s, size, fam); const x0 = align === 'center' ? x - L.w / 2 : align === 'right' ? x - L.w : x;
+  if (alpha > 0) { ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    for (const g of L.segs) { ctx.font = font(g.size, fam); ctx.fillText(g.t, x0 + g.x, y + g.dy); } ctx.restore(); }
+  return L.w;
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function box(x, y, w, h, { fill = C.surf, stroke = C.grid, r = 10, lw = 1.2, alpha = 1 } = {}) {
+  if (alpha <= 0) return; ctx.save(); ctx.globalAlpha = alpha; rr(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.stroke(); } ctx.restore();
+}
+function rect(x, y, w, h, color, alpha = 1, r = 0) { if (alpha <= 0 || w <= 0 || h <= 0) return; ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = color; if (r) { rr(x, y, w, h, Math.min(r, w / 2, h / 2)); ctx.fill(); } else ctx.fillRect(x, y, w, h); ctx.restore(); }
+function line(x1, y1, x2, y2, { color = C.ink, lw = 1.5, alpha = 1, dash = null } = {}) {
+  if (alpha <= 0) return; ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = lw; if (dash) ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
+}
+function arrow(x1, y1, x2, y2, { color = C.ink, lw = 3, alpha = 1, head = 11, prog = 1 } = {}) {
+  if (prog <= 0 || alpha <= 0) return; const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy); if (L < 1) return; const ux = dx / L, uy = dy / L; const ex = x1 + dx * prog, ey = y1 + dy * prog;
+  const hd = Math.min(head, L * prog);
+  ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(ex - ux * hd * 0.6, ey - uy * hd * 0.6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - ux * hd - uy * hd * 0.55, ey - uy * hd + ux * hd * 0.55); ctx.lineTo(ex - ux * hd + uy * hd * 0.55, ey - uy * hd - ux * hd * 0.55); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function dot(x, y, r, color, alpha = 1, ring = null) {
+  if (alpha <= 0) return; ctx.save(); ctx.globalAlpha = alpha; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); if (ring) { ctx.lineWidth = 1.5; ctx.strokeStyle = ring; ctx.stroke(); } ctx.restore();
+}
+function ring(x, y, r, color, alpha = 1, lw = 2) { if (alpha <= 0) return; ctx.save(); ctx.globalAlpha = alpha; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = lw; ctx.strokeStyle = color; ctx.stroke(); ctx.restore(); }
+/* status tag: icon + label, never color alone */
+function status(ok, x, y, alpha = 1, label) {
+  const s = (ok ? '✓ ' : '✗ ') + (label || (ok ? 'holds' : 'fails')); const w = tw(s, 15, SANS, 600) + 18;
+  box(x, y - 17, w, 24, { fill: ok ? '#0f2a14' : '#3a1717', stroke: ok ? C.good : C.red, r: 12, alpha });
+  text(s, x + 9, y, { size: 15, weight: 600, color: ok ? '#7fd88d' : '#f3a0a0', alpha }); return w;
+}
+function header(num, title, ref, alpha = 1) {
+  text(num, 40, 56, { size: 28, fam: SANS, weight: 700, color: C.blue, alpha });
+  const nw = tw(num, 28, SANS, 700) + 14;
+  mt(title, 40 + nw, 56, { size: 28, fam: SERIF, alpha });
+  if (ref) text(ref, 40 + nw, 82, { size: 15, color: C.ink2, alpha });
+}
+
+/* ------------------------------------------------------------------ number formats */
+const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻', '(': '⁽', ')': '⁾' };
+const usup = s => [...String(s)].map(c => SUP[c] || c).join('');
+/* plain-text form of a name: 3^10 -> 3¹⁰, 2^(10^15) -> 2^(10¹⁵) */
+const u = s => String(s).replace(/\^\{([^{}]*)\}/g, (m, a) => /^[\d()-]+$/.test(a) ? usup(a) : '^(' + a + ')').replace(/\^(\d+)/g, (m, a) => usup(a));
+const mn = x => (x < 0 ? '−' : '') ;
+const fx = (x, n = 2) => mn(x) + Math.abs(x).toFixed(n);
+const sg = (x, n = 2) => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(n);
+const comma = x => Math.round(x).toLocaleString('en-US');
+function sci(x, n = 2) {
+  const a = Math.abs(x); if (a < 1e4) return mn(x) + (a < 100 ? a.toFixed(1) : comma(a));
+  const [m, e] = a.toExponential(n).split('e'); return mn(x) + `${m}·10${usup(Number(e))}`;
+}
+const sciShort = (x, n = 1) => sci(x, n);
+
+/* ------------------------------------------------------------------ data (from build.js) */
+const D = window.DATA;
+const TOP = D.top1, NIT = D.nitaj, PAPER = D.paper, SW = D.sweep, ALL = D.sweepAll;
+const B = TOP.best, REC = TOP.recipe;
+const zeta = TOP.eta / 4;
+const recs = SW.rows.filter(r => r.record).sort((a, b) => b.q - a.q);
+const allRows = ALL.rows.slice().sort((a, b) => a.H - b.H);
+const nAll = allRows.length, nHold = allRows.filter(r => r.holds).length, nNeg = allRows.filter(r => r.best < 0).length;
+const closest = allRows.reduce((m, r) => r.best < m.best ? r : m, allRows[0]);
+const n42 = SW.rows.filter(r => r.recipe_at_42_holds).length, nSw = SW.rows.length;
+const recHfree = recs.map(r => r.H_free), recHrec = recs.map(r => r.H_recipe), recH = recs.map(r => r.H);
+const overheads = B.d_empty + B.d_partial + B.d_norm + B.d_group + B.d_size + B.d_efin + B.d_rfin + B.d_rinf;
+const paperBound = (PAPER.H + PAPER.logA[0]) / 2 + 3 * PAPER.recipe.eps * PAPER.H;   // (4.7)
+const paperInfA = PAPER.recipe.inf[0];
+
+/* the E-grouping (4.3) and the digits (4.4) of the top triple at the best E and b, from its name */
+function parseSide(s) { return s.trim().split('·').map(f => { const [p, m] = f.split('^'); return [Number(p), m ? Number(m) : 1]; }); }
+const [lhs, rhs] = TOP.name.split(' = '); const [sa, sb] = lhs.split(' + ');
+const entries = [sa, sb, rhs].map(s => ({ src: s.trim(), fac: parseSide(s) }));
+function groupE(fac, E) {
+  const G = Array.from({ length: E + 1 }, () => ({ v: 1, f: [] }));
+  for (const [p, m] of fac) { const q = Math.floor(m / E), r = m - q * E;
+    if (q > 0) { G[E].v *= p ** q; G[E].f.push(q > 1 ? `${p}^${q}` : `${p}`); }
+    if (r > 0) { G[r].v *= p; G[r].f.push(`${p}`); } }
+  return G.slice(1);
+}
+function digits(v, b) { const d = []; do { d.unshift(v % b); v = Math.floor(v / b); } while (v > 0); return d; }
+entries.forEach(e => { e.G = groupE(e.fac, B.E); e.G.forEach(g => { g.d = digits(g.v, B.b); }); });
+const nEmptyHere = entries.reduce((s, e) => s + e.G.filter(g => g.v === 1).length, 0);
+
+/* ------------------------------------------------------------------ chrome */
+function captionBar(caps, tl) {
+  let cur = null, a = 0;
+  for (const [t0, t1, s] of caps) { if (tl >= t0 - 0.35 && tl <= t1) { cur = s; a = Math.min(ap(tl, t0 - 0.35, 0.35), 1 - ease((tl - (t1 - 0.35)) / 0.35)); break; } }
+  ctx.save(); ctx.fillStyle = '#050505'; ctx.globalAlpha = 0.94; ctx.fillRect(0, H - 108, W, 108); ctx.restore();
+  line(0, H - 108, W, H - 108, { color: C.grid, lw: 1 });
+  if (!cur) return;
+  const lines = wrap(cur, W - 150, 22, SANS); const lh = 30; const y0 = H - 108 + 54 - (lines.length - 1) * lh / 2 + 7;
+  lines.forEach((l, i) => text(l, W / 2, y0 + i * lh, { size: 22, align: 'center', alpha: a, color: '#f5f5f5' }));
+}
+function progressBar(t, T) { rect(0, H - 3, W * t / T, 3, C.blue, 0.85); }
+
+/* plot frame helper: horizontal grid with labels */
+function hgrid(x0, x1, ys, yOf, fmt, { alpha = 1, zero = 0 } = {}) {
+  for (const v of ys) { const Y = yOf(v); line(x0, Y, x1, Y, { color: Math.abs(v - zero) < 1e-12 ? C.axis : C.grid, lw: 1, alpha }); text(fmt(v), x0 - 8, Y + 5, { size: 13, color: C.ink2, align: 'right', alpha }); }
+}
+
+/* ------------------------------------------------------------------ scenes */
+const scenes = [];
+
+/* 0. title */
+scenes.push({ dur: 12, caps: [
+  [0.5, 5.8, 'OpenAI’s abc paper rules out long lists of “exceptional” abc triples. One step, the local saving (2.1), needs integer matrices that are small at the primes.'],
+  [6.1, 11.6, 'This film builds those matrices from triples that actually exist, computes the saving exactly, and finds where it starts to hold.']], draw(t) {
+  const x = lin(0, 50, 90, 1190), y = lin(-0.2, 1.25, 600, 110);
+  line(90, y(0), 1190, y(0), { color: C.axis, alpha: 0.5 * ap(t, 0.2, 1) });
+  allRows.forEach((r, i) => dot(x(r.H), y(r.best), 2.2, C.blue, 0.22 * ap(t, 0.3 + 4 * i / nAll, 0.5)));
+  text('The local saving (2.1) at real abc triples', W / 2, 262, { size: 48, fam: SERIF, weight: 600, align: 'center', alpha: ap(t, 0.6, 1) });
+  text('Why it fails at every triple that exists, and where it starts to hold', W / 2, 310, { size: 24, color: C.ink2, align: 'center', alpha: ap(t, 1.3, 1) });
+  text('Section 4 of OpenAI’s “The abc conjecture” (11 December 2026)  ·  computed with abcp in abcpaper/', W / 2, 372, { size: 16, color: C.ink2, align: 'center', alpha: ap(t, 2.0, 1) });
+  text(`background: the best sum per unit TH at all ${comma(nAll)} triples tested, every one above zero`, W / 2, 590, { size: 14, color: C.ink2, align: 'center', alpha: 0.8 * ap(t, 4.5, 1) });
+} });
+
+/* 1. what (2.1) asks */
+scenes.push({ dur: 24, caps: [
+  [0.3, 7.6, 'Section 4 starts from an exceptional triple A + B = C: one whose radical is small, R ≤ (1 − η)H, with H = log C and R = log rad(ABC).'],
+  [7.9, 15.4, 'From it the paper builds three integer matrices S₁, S₂, S₃ for every large T, and (2.1) asks two things of them: not too large at infinity, and small at the primes.'],
+  [15.7, 23.6, `Summed over all places, the log-norms must come to at most −ζTH, with ζ = η/4. At the record triple ${u(TOP.name)} the cost at infinity beats the saving at the primes.`]], draw(t) {
+  header('1', 'What the local saving (2.1) asks', 'Theorem 2.1 (ii) and Section 4 of the paper', ap(t, 0));
+  const a1 = ap(t, 0.4);
+  box(40, 108, 580, 282, { alpha: a1 });
+  text('An η-exceptional abc triple', 64, 142, { size: 19, weight: 600, alpha: a1 });
+  mt('A + B = C,    R ≤ (1 − η) H', 64, 192, { size: 30, alpha: a1 });
+  text('H = log C,   R = log rad(ABC),   A, B, C ≥ 1 coprime', 64, 224, { size: 16, color: C.ink2, alpha: a1 });
+  const a2 = ap(t, 3.2);
+  line(64, 246, 596, 246, { color: C.grid, alpha: a2 });
+  text('example: the record triple of Reyssat', 64, 274, { size: 16, color: C.ink2, alpha: a2 });
+  mt(TOP.name, 64, 314, { size: 30, alpha: a2 });
+  text(`H = ${fx(TOP.H)}    R = ${fx(TOP.R)}    quality H/R = ${TOP.q.toFixed(3)}`, 64, 348, { size: 17, fam: MONO, alpha: a2 });
+  text(`exceptional for every η ≤ ${TOP.eta_max.toFixed(3)};  here η = ${TOP.eta}`, 64, 373, { size: 16, color: C.ink2, alpha: a2 });
+
+  const a3 = ap(t, 7.9);
+  box(660, 108, 580, 282, { alpha: a3 });
+  text('What (2.1) asks of the probes S₁, S₂, S₃', 684, 142, { size: 19, weight: 600, alpha: a3 });
+  mt('log max_{ℓ} ‖S_{ℓ}‖_{v}  ≤  3TH', 684, 200, { size: 26, alpha: a3 }); text('at v | ∞', 1216, 200, { size: 15, color: C.ink2, align: 'right', alpha: a3 });
+  const a4 = ap(t, 10.5);
+  mt('Σ_{v} n_{v} min_{ℓ} log ‖S_{ℓ}‖_{v}  ≤  −ζTH', 684, 262, { size: 26, alpha: a4, color: C.ink });
+  text('over all places', 1216, 262, { size: 15, color: C.ink2, align: 'right', alpha: a4 });
+  const a5 = ap(t, 15.7);
+  text(`ζ = η/4 = ${zeta.toFixed(3)}: a saving of at least ${zeta.toFixed(3)} H per unit T`, 684, 312, { size: 16, color: C.ink2, alpha: a5 });
+  text(`at ${u(TOP.name)}:  ≤ ${fx(B.target)} per unit T`, 684, 340, { size: 16, color: C.violet, alpha: a5 });
+  text('entries: integers; log-norms at p are ≤ 0, at ∞ they are ≥ 0', 684, 368, { size: 15, color: C.ink2, alpha: a3 });
+
+  /* the ledger, per unit T, at the best choice (computed in section 4) */
+  const a6 = ap(t, 16.2);
+  if (a6 > 0) {
+    const infMin = Math.min(...B.inf), x = lin(-9, 13, 130, 1150), ya = 566;
+    text(`per unit T at ${u(TOP.name)}, best E and b (section 4 of this film)`, 130, 424, { size: 14, color: C.ink2, alpha: a6 });
+    rect(x(-9), 440, x(B.target) - x(-9), ya - 440, C.violet, 0.10 * a6);
+    text('(2.1) needs the sum in here', x(-9) + 10, 462, { size: 14, color: C.violet, alpha: a6 });
+    line(x(B.target), 440, x(B.target), ya, { color: C.violet, lw: 1.5, dash: [5, 4], alpha: a6 });
+    line(x(-9), ya, x(13), ya, { color: C.axis, alpha: a6 });
+    for (let v = -8; v <= 12; v += 2) { line(x(v), ya, x(v), ya + 5, { color: C.axis, alpha: a6 }); text((v < 0 ? '−' : v > 0 ? '+' : '') + Math.abs(v), x(v), ya + 20, { size: 12, color: C.ink2, align: 'center', alpha: a6 }); }
+    const p1 = ap(t, 17.0, 1.4), p2 = ap(t, 18.8, 1.4);
+    arrow(x(0), 480, x(infMin), 480, { color: C.red, lw: 4, prog: p1, alpha: a6 });
+    mt(`cost at ∞:  min_{ℓ} log‖S_{ℓ}‖_{∞} = ${sg(infMin)}`, x(infMin) - 4, 468, { size: 17, fam: SANS, color: C.ink, align: 'right', alpha: p1 });
+    arrow(x(infMin), 524, x(B.total), 524, { color: C.blue, lw: 4, prog: p2, alpha: a6 });
+    line(x(infMin), 480, x(infMin), 524, { color: C.axis, dash: [2, 3], alpha: p2 });
+    mt(`saving at p | abc:  −Σ_{ℓ} log h_{ℓ}(z) = ${fx(-B.fin)}`, x(B.total) - 8, 548, { size: 17, fam: SANS, color: C.ink, align: 'right', alpha: p2 });
+    const p3 = ap(t, 20.6);
+    line(x(B.total), 524, x(B.total), ya, { color: C.axis, dash: [2, 3], alpha: p3 });
+    dot(x(B.total), ya, 7, C.ink, p3, C.bg);
+    text(`sum ${sg(B.total)}`, x(B.total) + 12, ya - 10, { size: 17, weight: 700, alpha: p3 });
+    text(`needed ≤ ${fx(B.target)}`, x(B.target) + 8, 462, { size: 14, color: C.violet, alpha: a6 });
+    status(false, 1000, 470, p3);
+  }
+} });
+
+/* 2. the construction */
+scenes.push({ dur: 24, caps: [
+  [0.3, 7.8, `Each entry is split by exponent, A_ℓ = G_ℓ1 · G_ℓ2² ⋯ G_ℓE^E. With E = ${B.E}, the entry ${u(entries[1].src)} becomes ${entries[1].G.map((g, i) => g.v + usup(i ? String(i + 1) : '')).join(' · ')}.`],
+  [8.1, 15.6, `Each factor is written in base b, here b = ${B.b}, with 1 + ⌊log_b G⌋ digits: at least one, even when G = 1. ${nEmptyHere} of the ${3 * B.E} factors are empty and still take a digit.`],
+  [15.9, 23.7, `The paper’s recipe takes E = ⌈3000/η⌉ = ${comma(REC.E)}: ${comma(3 * REC.E)} factors, ${comma(REC.nempty)} of them empty. Their digits alone cost about ${sci(REC.d_empty / TOP.H, 1)} H per unit T, against a needed ${fx(-zeta, 3)} H.`]], draw(t) {
+  header('2', 'How Section 4 builds the probes', 'the E-grouping (4.3) and the digits (4.4)', ap(t, 0));
+  const a0 = ap(t, 0.3);
+  mt('A_{ℓ} = G_{ℓ1} · G_{ℓ2}^{2} ⋯ G_{ℓE}^{E}', 40, 128, { size: 23, alpha: a0 });
+  mt('b = ⌈e^{H/k}⌉', 430, 128, { size: 23, alpha: ap(t, 8.1) });
+  mt('n_{ℓe} = 1 + ⌊log G_{ℓe} / log b⌋  digits', 640, 128, { size: 23, alpha: ap(t, 8.1) });
+  text(`here E = ${B.E}, k = ${B.k}, b = ${B.b}: the best choice for this triple (section 4 of this film)`, 40, 156, { size: 15, color: C.ink2, alpha: a0 });
+  const E = B.E, colW = Math.min(300, (1240 - 270) / E - 16);
+  entries.forEach((e, i) => {
+    const y0 = 172 + i * 92, ar = ap(t, 0.8 + i * 0.9);
+    mt(`${'ABC'[i]} = ${e.src}`, 40, y0 + 46, { size: 24, alpha: ar });
+    e.G.forEach((g, j) => {
+      const x0 = 270 + j * (colW + 16), aj = ap(t, 1.6 + i * 0.9 + j * 0.35);
+      const empty = g.v === 1, hi = empty ? ap(t, 12.6) : 0;
+      box(x0, y0, colW, 80, { alpha: aj, stroke: hi > 0 ? C.red : C.grid, lw: hi > 0 ? 1.5 : 1.2 });
+      mt(`G_{${i + 1}${j + 1}} = ${g.v}`, x0 + 12, y0 + 28, { size: 20, alpha: aj });
+      if (g.f.length > 1 || (g.f[0] && g.f[0].includes('^'))) mt('= ' + g.f.join('·'), x0 + 18 + mlayout(`G_{${i + 1}${j + 1}} = ${g.v}`, 20, SERIF).w, y0 + 28, { size: 17, color: C.ink2, alpha: aj });
+      text(`weight ${j + 1}`, x0 + colW - 12, y0 + 27, { size: 13, color: C.ink2, align: 'right', alpha: aj });
+      const ad = ap(t, 8.4 + i * 0.6 + j * 0.2);
+      g.d.forEach((d, k) => {
+        const X = x0 + 12 + k * 21, Y = y0 + 42;
+        rect(X, Y, 18, 24, empty ? C.red : C.mid, ad * (empty ? 0.35 + 0.65 * hi : 1), 3);
+        text(String(d), X + 9, Y + 17, { size: 14, fam: MONO, align: 'center', color: C.ink, alpha: ad });
+      });
+      if (empty) text('empty, still one digit', x0 + 40, y0 + 59, { size: 14, color: '#f3a0a0', alpha: hi });
+      else text(`${g.d.length} digit${g.d.length > 1 ? 's' : ''}`, x0 + colW - 12, y0 + 59, { size: 13, color: C.ink2, align: 'right', alpha: ad });
+    });
+  });
+  /* the recipe's ribbon */
+  const a3 = ap(t, 15.9);
+  if (a3 > 0) {
+    box(40, 452, 1200, 146, { alpha: a3 });
+    text(`The paper’s recipe: E = ⌈3000/η⌉ = ${comma(REC.E)}, k = ${sci(REC.k, 2)}`, 62, 482, { size: 18, weight: 600, alpha: a3 });
+    text(`${comma(3 * REC.E)} factors G_ℓe; ${comma(REC.nempty)} are 1 and each still takes a binary digit (one square = 25 factors)`, 62, 506, { size: 15, color: C.ink2, alpha: a3 });
+    const per = 25, nsq = Math.ceil(3 * REC.E / per), cols = 150, s = 4.4, gx = 62, gy = 520;
+    const shown = Math.floor(nsq * ap(t, 16.4, 4.5));
+    for (let i = 0; i < shown; i++) { const X = gx + (i % cols) * s, Y = gy + Math.floor(i / cols) * s; rect(X, Y, s - 1, s - 1, C.red, 0.9 * a3); }
+    const a4 = ap(t, 19.5);
+    text(`${sci(REC.nu, 2)} H`, 1218, 548, { size: 34, fam: SERIF, weight: 600, align: 'right', color: C.ink, alpha: a4 });
+    text(`the sum per unit T with the recipe`, 1218, 570, { size: 14, color: C.ink2, align: 'right', alpha: a4 });
+    text(`needed: ≤ ${fx(-zeta, 3)} H`, 1218, 590, { size: 14, color: C.violet, align: 'right', alpha: a4 });
+    status(false, 1000, 490, a4);
+  }
+} });
+
+/* 3. the exact sum */
+scenes.push({ dur: 18, caps: [
+  [0.3, 6.3, 'Why the numbers are exact: the paper’s ρ = ε/(400s) makes J₀ = ⌊ρT⌋ = 0 for every T anyone can write down, so each probe has a single column.'],
+  [6.6, 12.2, `Then the sum over places has this closed form. abcp checks it against the entry-by-entry bignum probes: ${D.nchk} parameter sets, all agree.`],
+  [12.5, 17.7, `A larger J₀ or a finite T only adds cost: at ${u(entries[2].src)} the sum is ${sg(TOP.T[0].nu, 2)} H at T = 1 and falls to ${sg(B.nu, 3)} H as T grows. The limit is the best case.`]], draw(t) {
+  header('3', 'The sum in (2.1) is exact', 'at J₀ = 0, where each probe has one column', ap(t, 0));
+  const a0 = ap(t, 0.4);
+  box(40, 104, 1200, 116, { alpha: a0, fill: C.surf2 });
+  mt('Σ_{v} min_{ℓ} log‖S_{ℓ}‖_{v}   =   min_{ℓ} ( log h_{ℓ}(z) + L_{ℓ} log b )   −   Σ_{ℓ} log h_{ℓ}(z)', W / 2, 166, { size: 28, align: 'center', alpha: a0 });
+  mt('entries h_{ℓ}(z)·z^{I} for |I| ≤ L_{ℓ};   h_{ℓ} = Π_{e} g_{ℓe}^{b′_{e}},   b′_{e} = ⌊T max(0, (e−1)/2 − 2εe)⌋', W / 2, 202, { size: 17, fam: SANS, color: C.ink2, align: 'center', alpha: a0 });
+  const a1 = ap(t, 2.5), a2 = ap(t, 3.6);
+  box(40, 236, 590, 112, { alpha: a1 });
+  text('At infinity', 62, 266, { size: 18, weight: 600, color: C.red, alpha: a1 });
+  text('every digit is below b, so the coordinate z₀ = b is the largest:', 62, 292, { size: 16, color: C.ink2, alpha: a1 });
+  mt('‖S_{ℓ}‖_{∞} = h_{ℓ}(z) · b^{L_{ℓ}}', 62, 330, { size: 23, alpha: a1 });
+  box(650, 236, 590, 112, { alpha: a2 });
+  text('At a prime p', 672, 266, { size: 18, weight: 600, color: C.blue, alpha: a2 });
+  text('the entry I = 0 is h_ℓ(z) and divides all others, so only block ℓ saves:', 672, 292, { size: 16, color: C.ink2, alpha: a2 });
+  mt('min v_{p} = v_{p}(h_{ℓ}(z)),   p | A_{ℓ}', 672, 330, { size: 23, alpha: a2 });
+  const a3 = ap(t, 6.6);
+  box(40, 362, 1200, 46, { alpha: a3, stroke: C.good, fill: '#0f1a11' });
+  text(`✓  abcp selftest: closed form = entry-by-entry bignum probes on ${D.nchk} parameter sets (4 triples × 4 E × 3 k × 3 T), and the parts add up`, 62, 391, { size: 16, alpha: a3 });
+  /* T scan */
+  const a4 = ap(t, 12.5);
+  if (a4 > 0) {
+    const Ts = TOP.T, n = Ts.length, x = i => 250 + i * (1080 - 250) / (n - 1), y = lin(-0.1, 0.85, 586, 440);
+    text('sum / (T H) as T grows', 62, 446, { size: 15, color: C.ink, alpha: a4 });
+    text(`${u(TOP.name)}, E = ${B.E}, b = ${B.b}, J₀ = 0`, 62, 466, { size: 13, color: C.ink2, alpha: a4 });
+    hgrid(250, 1100, [0, 0.4, 0.8], y, v => v === 0 ? '0' : '+' + v.toFixed(1), { alpha: a4 });
+    line(250, y(-zeta), 1100, y(-zeta), { color: C.violet, dash: [5, 4], alpha: a4 });
+    text(`needed ≤ ${fx(-zeta, 3)}`, 1104, y(-zeta) + 4, { size: 13, color: C.violet, alpha: a4 });
+    const pr = ap(t, 12.8, 3);
+    ctx.save(); ctx.globalAlpha = a4; ctx.strokeStyle = C.blue; ctx.lineWidth = 2; ctx.beginPath();
+    Ts.forEach((p, i) => { if (i / (n - 1) <= pr) { const X = x(i), Y = y(p.nu); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); } }); ctx.stroke(); ctx.restore();
+    Ts.forEach((p, i) => { const ai = a4 * (i / (n - 1) <= pr ? 1 : 0); dot(x(i), y(p.nu), 4.5, C.blue, ai, C.bg);
+      if ([0, 4, n - 1].includes(i)) text(sg(p.nu, 3), x(i), y(p.nu) - 10, { size: 13, align: 'center', alpha: ai });
+    });
+    Ts.forEach((p, i) => text('T = ' + (p.T ? (p.T >= 1e4 ? '10' + usup(Math.round(Math.log10(p.T))) : String(p.T)) : '∞'), x(i), 452, { size: 12, color: C.ink2, align: 'center', alpha: a4 }));
+  }
+} });
+
+/* 4. the anatomy (waterfall) */
+const items = [
+  ['heuristic', '(R − log B)/2', B.heur], ['empty factors', `${B.nempty} digits`, B.d_empty], ['top digits', 'part empty', B.d_partial],
+  ['log b', 'T spare degrees', B.d_norm], ['E-grouping', 'loss at p | abc', B.d_group], ['ε, size', 'and rounding', B.d_size + B.d_efin + B.d_rfin + B.d_rinf]];
+scenes.push({ dur: 26, caps: [
+  [0.3, 7.9, `Take the best free choice at ${u(TOP.name)}: E = ${B.E} and base b = ${B.b}. The paper’s heuristic saving, (R − log B)/2, is ${fx(B.heur)} nats per unit T.`],
+  [8.2, 15.9, `But the word “about” hides overheads: ${B.nempty} empty factors, part-empty top digits, log b for the T spare degrees, and the saving lost by grouping the exponents.`],
+  [16.2, 25.7, `They add ${fx(overheads)} nats and the sum ends at ${sg(B.total)} per unit T, that is ${sg(B.nu, 3)} H. (2.1) needs ${fx(-zeta, 3)} H: the overheads are larger than the whole saving.`]], draw(t) {
+  header('4', `Anatomy of the failure at ${TOP.name}`, `best free choice E = ${B.E}, b = ${B.b}, k = ${B.k}, J₀ = 0, T → ∞; in nats per unit T`, ap(t, 0));
+  const x0 = 100, x1 = 970, y0 = 112, y1 = 500, y = lin(-3.6, 3.8, y1, y0), bw = (x1 - x0) / (items.length + 1);
+  const ag = ap(t, 0.3);
+  hgrid(x0, x1, [-3, -2, -1, 0, 1, 2, 3], y, v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v), { alpha: ag });
+  const starts = [1.0, 8.6, 9.8, 11.0, 12.2, 13.4];
+  let cum = 0;
+  items.forEach(([a, b, v], i) => {
+    const s = cum, e = cum + v; cum = e; const p = ap(t, starts[i], 0.9); if (p <= 0) return;
+    const X = x0 + bw * i + bw * 0.18, Wd = bw * 0.64, ee = s + v * p, top = y(Math.max(s, ee)), ht = Math.max(1.5, Math.abs(y(s) - y(ee)));
+    rect(X, top, Wd, ht, v < 0 ? C.blue : C.red, 1, 3);
+    if (p >= 1 && i < items.length) line(X + Wd, y(e), X + Wd + bw * 0.36, y(e), { color: C.axis, dash: [2, 2] });
+    text(sg(v, 2), X + Wd / 2, v < 0 ? y(s) + ht + 18 : top - 7, { size: 15, align: 'center', alpha: ap(t, starts[i] + 0.5) });
+    text(a, X + Wd / 2, y1 + 22, { size: 14, align: 'center', alpha: p }); text(b, X + Wd / 2, y1 + 40, { size: 13, color: C.ink2, align: 'center', alpha: p });
+  });
+  const pt = ap(t, 16.2, 0.9);
+  if (pt > 0) {
+    const X = x0 + bw * items.length + bw * 0.18, Wd = bw * 0.64;
+    rect(X, y(B.total * pt), Wd, Math.abs(y(B.total * pt) - y(0)), C.ink, 1, 3);
+    text(sg(B.total, 2), X + Wd / 2, y(B.total) - 8, { size: 16, weight: 700, align: 'center', alpha: ap(t, 16.8) });
+    text('the sum', X + Wd / 2, y1 + 22, { size: 14, weight: 700, align: 'center', alpha: pt }); text('exact', X + Wd / 2, y1 + 40, { size: 13, color: C.ink2, align: 'center', alpha: pt });
+  }
+  const av = ap(t, 17.2);
+  line(x0, y(B.target), x1, y(B.target), { color: C.violet, lw: 1.8, dash: [6, 4], alpha: av });
+  text(`needed by (2.1): ≤ −ηH/4 = ${fx(B.target)}`, x1 - 6, y(B.target) + 20, { size: 14, color: C.violet, align: 'right', alpha: av });
+  /* tally */
+  const tx = 1000, rows = [[1.6, 'promised by the heuristic', fx(B.heur), C.ink], [14.2, 'overheads', sg(overheads), C.ink], [16.8, 'the sum', `${sg(B.total)} = ${sg(B.nu, 3)} H`, C.ink], [17.4, 'needed', `≤ ${fx(B.target)} = ${fx(-zeta, 3)} H`, C.violet]];
+  rows.forEach(([t0, a, b, c], i) => { const al = ap(t, t0); text(a, tx, 140 + i * 66, { size: 14, color: C.ink2, alpha: al }); text(b, tx, 166 + i * 66, { size: 20, weight: 600, color: c, alpha: al }); });
+  const af = ap(t, 18.4);
+  status(false, tx, 418, af, `fails by ${fx(B.total - B.target)} nats`);
+  para(`The overheads are measured in nats per unit T; the heuristic saving is about (H − R)/2, only a few nats at a real triple.`, tx, 458, 235, { size: 14, color: C.ink2, alpha: ap(t, 19.5) });
+} });
+
+/* 5. heat map */
+scenes.push({ dur: 20, caps: [
+  [0.3, 6.6, 'Is it just a bad choice of parameters? This grid tries every E from 2 to 16 and every base b = ⌈c^(1/k)⌉, from b = c on the left down to b = 2.'],
+  [6.9, 13.4, 'Every cell fails: red, where blue would mean that (2.1) holds. Each digit costs log b, so smaller bases help; a larger E loses less to grouping but pays for more empty factors.'],
+  [13.7, 19.7, `The best cell, E = ${B.E} and b = ${B.b}, is the waterfall just shown: ${sg(B.nu, 3)} H per unit T, still ${fx(B.nu + zeta)} H above what (2.1) allows.`]], draw(t) {
+  header('5', 'Every choice of E and b fails', 'margin = (sum/T + ζH)/H: (2.1) needs it ≤ 0', ap(t, 0));
+  const cells = TOP.grid.filter(c => c.E <= 16);
+  const bases = [...new Set(cells.map(c => c.b))].sort((a, b) => b - a), Es = [...new Set(cells.map(c => c.E))].sort((a, b) => a - b);
+  const gx = 120, gy = 112, gw = 720, gh = 400, cw = gw / bases.length, ch = gh / Es.length;
+  const mix = (a, b, f) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - f) + parseInt(b.substr(i, 2), 16) * f).toString(16).padStart(2, '0')).join('');
+  const col = m => m <= 0 ? mix(C.mid, C.blue, Math.min(1, -m / 0.15)) : mix(C.mid, C.red, Math.min(1, Math.log10(1 + m / 0.02) / Math.log10(1 + 100 / 0.02)));
+  for (const c of cells) {
+    const i = bases.indexOf(c.b), j = Es.indexOf(c.E), X = gx + i * cw, Y = gy + j * ch, a = ap(t, 0.8 + 5 * i / bases.length, 0.5);
+    rect(X + 1, Y + 1, cw - 2, ch - 2, col(c.nu + zeta), a, 2);
+    if (!c.ok_max && a > 0) { line(X + cw / 2 - 4, Y + ch / 2 - 4, X + cw / 2 + 4, Y + ch / 2 + 4, { color: '#ffffff', lw: 1.3, alpha: a * 0.85 }); line(X + cw / 2 + 4, Y + ch / 2 - 4, X + cw / 2 - 4, Y + ch / 2 + 4, { color: '#ffffff', lw: 1.3, alpha: a * 0.85 }); }
+  }
+  const ag = ap(t, 0.3);
+  Es.forEach((E, j) => text(String(E), gx - 8, gy + j * ch + ch / 2 + 5, { size: 13, color: C.ink2, align: 'right', alpha: ag }));
+  text('E', gx - 40, gy + gh / 2, { size: 18, weight: 700, alpha: ag });
+  bases.forEach((b, i) => { ctx.save(); ctx.translate(gx + i * cw + cw / 2 + 4, gy + gh + 12); ctx.rotate(-Math.PI / 4); text(b < 1e5 ? String(b) : sci(b, 1), 0, 0, { size: 12, color: C.ink2, align: 'right', alpha: ag }); ctx.restore(); });
+  text('base b = ⌈c^(1/k)⌉:  left k = 1, b = c;  right b = 2', gx + gw / 2, 596, { size: 15, align: 'center', alpha: ag });
+  /* best cell */
+  const bi = bases.indexOf(B.b), bj = Es.indexOf(B.E), ab = ap(t, 13.7);
+  if (bi >= 0 && bj >= 0) { ctx.save(); ctx.globalAlpha = ab; ctx.strokeStyle = C.ink; ctx.lineWidth = 2.5 + pulse(t) * 1.5; ctx.strokeRect(gx + bi * cw, gy + bj * ch, cw, ch); ctx.restore(); }
+  /* key */
+  const kx = 890, ky = 130, kh = 230, ak = ap(t, 1.0);
+  text('margin / H', kx - 2, ky - 12, { size: 14, alpha: ak });
+  for (let i = 0; i < 100; i++) { const f = i / 99, m = f < 0.25 ? -0.15 + f / 0.25 * 0.15 : 0.02 * (Math.pow(1 + 100 / 0.02, (f - 0.25) / 0.75) - 1); rect(kx, ky + kh - (i + 1) * kh / 100, 18, kh / 100 + 0.6, col(m), ak); }
+  [[-0.15, 0], [0, 0.25], [0.1, null], [1, null], [10, null], [100, 1]].forEach(([m, f]) => {
+    const ff = f !== null ? f : 0.25 + 0.75 * Math.log(1 + m / 0.02) / Math.log(1 + 100 / 0.02); const Y = ky + kh - ff * kh;
+    line(kx + 18, Y, kx + 24, Y, { color: C.ink2, alpha: ak }); text((m > 0 ? '+' : m < 0 ? '−' : '') + Math.abs(m), kx + 28, Y + 5, { size: 13, color: C.ink2, alpha: ak });
+  });
+  const an = ap(t, 6.9);
+  text('blue: (2.1) holds', kx, ky + kh + 34, { size: 14, color: C.ink2, alpha: an });
+  text('red: (2.1) fails', kx, ky + kh + 56, { size: 14, color: C.ink2, alpha: an });
+  text('×: the bound 3TH at ∞ fails too', kx, ky + kh + 78, { size: 14, color: C.ink2, alpha: an });
+  const ab2 = ap(t, 13.9);
+  box(kx - 10, 470, 360, 92, { alpha: ab2 });
+  text(`best cell: E = ${B.E}, b = ${B.b}`, kx + 8, 500, { size: 17, weight: 600, alpha: ab2 });
+  text(`sum ${sg(B.nu, 3)} H, margin ${sg(B.nu + zeta, 3)} H`, kx + 8, 524, { size: 15, alpha: ab2 });
+  status(false, kx + 8, 550, ab2, `${cells.filter(c => c.holds).length} of ${cells.length} cells hold`);
+} });
+
+/* 6. many triples */
+scenes.push({ dur: 24, caps: [
+  [0.3, 7.6, `Is it just this triple? abcp sweep runs the same analysis on the ${recs.length} record triples and on every abc hit with c ≤ 10⁶: ${comma(nAll)} triples.`],
+  [7.9, 15.6, 'Each dot is the best sum over all E and b, per unit TH. (2.1) needs it below −η/4, under zero. Not one triple gets there; not one is even negative.'],
+  [15.9, 23.7, `The closest is Nitaj’s ${u(closest.name)}, at ${sg(closest.best, 3)} H against the needed ${fx(-closest.eta / 4, 3)} H.`]], draw(t) {
+  header('6', `${comma(nAll)} triples, not one`, `abcp sweep: the ${recs.length} record triples and every abc hit with c ≤ 10⁶; best E ≤ 40 and b for each`, ap(t, 0));
+  const x0 = 110, x1 = 960, y0 = 110, y1 = 560, x = lin(0, 50, x0, x1), y = lin(-0.25, 1.25, y1, y0);
+  const ag = ap(t, 0.3);
+  rect(x0, y(0), x1 - x0, y1 - y(0), C.violet, 0.10 * ap(t, 8.4));
+  text('(2.1) needs a point down here: below −η/4 < 0', x0 + 12, y1 - 14, { size: 14, color: C.violet, alpha: ap(t, 8.4) });
+  hgrid(x0, x1, [0, 0.25, 0.5, 0.75, 1.0, 1.25], y, v => v === 0 ? '0' : '+' + v.toFixed(2), { alpha: ag });
+  for (let v = 0; v <= 50; v += 10) text(String(v), x(v), y1 + 20, { size: 13, color: C.ink2, align: 'center', alpha: ag });
+  text('H = log c', (x0 + x1) / 2, y1 + 40, { size: 14, align: 'center', alpha: ag });
+  ctx.save(); ctx.translate(x0 - 58, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2); text('best sum / (T H)', 0, 0, { size: 14, align: 'center', alpha: ag }); ctx.restore();
+  const tA = 1.2, tB = 10.5; let shown = 0;
+  allRows.forEach((r, i) => { const a = ap(t, tA + (tB - tA) * i / nAll, 0.3); if (a <= 0) return; shown++;
+    if (r.record) dot(x(r.H), y(r.best), 5, C.ink, a, C.bg); else dot(x(r.H), y(r.best), 2.7, C.blue, 0.85 * a); });
+  /* legend */
+  const al = ag; dot(x1 - 200, y0 + 6, 3.5, C.blue, al); text('abc hits, c ≤ 10⁶', x1 - 190, y0 + 11, { size: 13, color: C.ink2, alpha: al });
+  dot(x1 - 200, y0 + 28, 5, C.ink, al, C.bg); text('record triples', x1 - 190, y0 + 33, { size: 13, color: C.ink2, alpha: al });
+  /* counters */
+  const tx = 1000, ac = ap(t, 1.0);
+  text('triples tested', tx, 150, { size: 14, color: C.ink2, alpha: ac }); text(comma(shown), tx, 182, { size: 30, weight: 600, alpha: ac });
+  text('(2.1) holds at', tx, 226, { size: 14, color: C.ink2, alpha: ac }); text(String(nHold), tx, 258, { size: 30, weight: 600, alpha: ac });
+  text('best sum negative at', tx, 302, { size: 14, color: C.ink2, alpha: ac }); text(String(nNeg), tx, 334, { size: 30, weight: 600, alpha: ac });
+  /* the closest */
+  const an = ap(t, 15.9);
+  if (an > 0) {
+    ring(x(closest.H), y(closest.best), 11 + 3 * pulse(t), C.ink, an);
+    const top = allRows.find(r => r.name === TOP.name); if (top) { ring(x(top.H), y(top.best), 9, C.ink2, an, 1.2); text(u(top.name), x(top.H) + 14, y(top.best) - 8, { size: 13, color: C.ink2, alpha: an }); }
+    box(tx - 10, 372, 270, 168, { alpha: an });
+    text('closest to holding', tx + 6, 398, { size: 14, color: C.ink2, alpha: an });
+    para(u(closest.name), tx + 6, 422, 250, { size: 14, alpha: an });
+    text(`${sg(closest.best, 3)} H   (E = ${closest.E}, b = ${closest.b})`, tx + 6, 486, { size: 15, weight: 600, alpha: an });
+    text(`needed ≤ ${fx(-closest.eta / 4, 3)} H`, tx + 6, 508, { size: 14, color: C.violet, alpha: an });
+    status(false, tx + 6, 532, an);
+  }
+} });
+
+/* 7. scaled up */
+scenes.push({ dur: 26, caps: [
+  [0.3, 7.6, 'Where does it start to hold? Multiply every log p of the triple by the same λ: the quality and the exponent pattern stay, only the size H = log c grows.'],
+  [7.9, 16.4, `With E and b free the sum turns negative at H ≈ ${Math.round(TOP.cross.H_neg)} and satisfies (2.1) from H ≈ ${Math.round(TOP.cross.H_free)}, a c of about 10${usup(Math.round(TOP.cross.H_free / Math.LN10))}. The paper’s recipe needs H ≈ ${sci(TOP.cross.H_recipe, 1)}.`],
+  [16.7, 25.7, `The paper’s own sufficient condition (4.2) asks for H ≥ ${sci(TOP.cross.H_42, 1)}. Scaled to that height, the recipe satisfies (2.1) for ${n42} of the ${nSw} shapes of the sweep, as the paper says it should.`]], draw(t) {
+  header('7', 'Scaled up, the same shape starts to save', `the shape of ${u(TOP.name)} with every log p multiplied by λ`, ap(t, 0));
+  const x0 = 110, x1 = 960, y0 = 112, y1 = 540, xlo = 1, xhi = 16, x = v => lin(xlo, xhi, x0, x1)(Math.log10(v)), y = lin(-0.3, 0.6, y1, y0);
+  const ag = ap(t, 0.3);
+  hgrid(x0, x1, [-0.2, 0, 0.2, 0.4, 0.6], y, v => v === 0 ? '0' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1), { alpha: ag });
+  for (let e = 1; e <= 16; e += 3) mt(`10^{${e}}`, x(10 ** e), y1 + 22, { size: 14, fam: SANS, color: C.ink2, align: 'center', alpha: ag });
+  text('H = log c (log scale)', (x0 + x1) / 2, y1 + 46, { size: 14, align: 'center', alpha: ag });
+  ctx.save(); ctx.translate(x0 - 62, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2); text('sum / (T H)', 0, 0, { size: 14, align: 'center', alpha: ag }); ctx.restore();
+  line(x0, y(-zeta), x1, y(-zeta), { color: C.violet, lw: 1.6, dash: [6, 4], alpha: ag });
+  text('needed: −η/4', x1 - 4, y(-zeta) + 18, { size: 13, color: C.violet, align: 'right', alpha: ag });
+  const lim = -(1 - 1 / TOP.q) / 2;
+  line(x0, y(lim), x1, y(lim), { color: C.ink2, dash: [2, 4], alpha: ap(t, 9) });
+  text(`heuristic limit (R − H)/2H = ${fx(lim, 3)}`, x(10 ** 2.4), y(lim) + 17, { size: 13, color: C.ink2, alpha: ap(t, 9) });
+  /* curves, revealed left to right */
+  const reveal = xlo + (xhi - xlo) * ap(t, 2.0, 13.0), xr = x(10 ** reveal);
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0 - 4, xr - x0, y1 - y0 + 8); ctx.clip();
+  for (const [key, colr] of [['recipe', C.orange], ['best', C.blue]]) {
+    ctx.strokeStyle = colr; ctx.lineWidth = 2.6; ctx.beginPath(); let first = true;
+    for (const p of TOP.curve) { if (p[key] === null || p.H < 10 ** xlo) continue; const X = x(p.H), Y = y(clamp(p[key], -0.3, 0.62)); first ? ctx.moveTo(X, Y) : ctx.lineTo(X, Y); first = false; }
+    ctx.stroke();
+  }
+  ctx.restore();
+  const at = ap(t, 3.0);
+  text(`recipe: ${sci(REC.nu, 1)} H at the real size, off the chart; it falls like 1/λ`, x(10 ** 1.3), y0 + 16, { size: 13, color: C.orange, alpha: at });
+  const marks = [[TOP.H, 'this triple', C.ink, 'H = ' + fx(TOP.H, 1)], [TOP.cross.H_neg, 'best sum < 0', C.blue, 'H ≈ ' + Math.round(TOP.cross.H_neg)],
+    [TOP.cross.H_free, '(2.1), best E, b', C.blue, 'H ≈ ' + Math.round(TOP.cross.H_free)], [TOP.cross.H_recipe, '(2.1), paper’s recipe', C.orange, 'H ≈ ' + sci(TOP.cross.H_recipe, 1)],
+    [TOP.cross.H_42, 'condition (4.2)', C.red, 'H ≥ ' + sci(TOP.cross.H_42, 1)]];
+  marks.forEach(([v, s, c, hv], i) => {
+    const am = i === 0 ? ap(t, 1.0) : clamp((reveal - Math.log10(v)) * 4, 0, 1);
+    line(x(v), y0, x(v), y1, { color: c, dash: [3, 4], alpha: 0.8 * am });
+    const ty = 140 + i * 74;
+    if (i === 1) ring(1004, ty - 5, 5.5, C.blue, am); else dot(1004, ty - 5, 6, c, am);
+    text(s, 1018, ty, { size: 15, weight: 600, alpha: am }); text(hv, 1018, ty + 22, { size: 15, color: C.ink2, alpha: am });
+  });
+  const a42 = ap(t, 16.7);
+  status(true, 1000, 520, a42, `recipe at (4.2): ${n42} of ${nSw}`);
+} });
+
+/* 8. the ladder for the 13 records */
+scenes.push({ dur: 17, caps: [
+  [0.3, 8.0, `The same ladder for all ${recs.length} record shapes. Real triples sit at H ≈ ${Math.round(Math.min(...recH))} to ${Math.round(Math.max(...recH))} (white); with E and b free, (2.1) needs H from ${Math.round(Math.min(...recHfree))} to ${comma(Math.max(...recHfree))} (blue).`],
+  [8.3, 16.7, `The paper’s recipe needs ${sci(Math.min(...recHrec), 1)} to ${sci(Math.max(...recHrec), 1)} (orange), and (4.2) asks for ${sci(TOP.cross.H_42, 1)} (red). Between the triples that exist and the paper’s regime lie many orders of magnitude.`]], draw(t) {
+  header('8', 'The height ladder for the record shapes', 'where (2.1) starts to hold when each shape is scaled up', ap(t, 0));
+  const nx = 440, x0 = 460, x1 = 1230, top = 132, rowh = 32, xlo = 0.5, xhi = 15.5, x = v => lin(xlo, xhi, x0, x1)(Math.log10(v));
+  const ag = ap(t, 0.3), yb = top + recs.length * rowh;
+  for (let e = 1; e <= 15; e += 2) { line(x(10 ** e), top - 10, x(10 ** e), yb - 8, { color: C.grid, alpha: ag }); mt(`10^{${e}}`, x(10 ** e), yb + 12, { size: 14, fam: SANS, color: C.ink2, align: 'center', alpha: ag }); }
+  text('H = log c (log scale), the same shape scaled up', (x0 + x1) / 2, yb + 38, { size: 14, align: 'center', alpha: ag });
+  const lg = [[C.ink, 'real H', 1.0], [C.blue, '(2.1), best E and b', 2.6], [C.orange, '(2.1), paper’s recipe', 8.3], [C.red, '(4.2)', 10.2]];
+  let lx = x0; lg.forEach(([c, s, t0]) => { const a = ap(t, t0); dot(lx + 6, 104, 5.5, c, a); text(s, lx + 16, 109, { size: 14, color: C.ink2, alpha: a }); lx += tw(s, 14) + 44; });
+  recs.forEach((r, i) => {
+    const Y = top + i * rowh + 4, a = ap(t, 0.5 + i * 0.08);
+    mt(r.name, nx, Y + 5, { size: 14, fam: SANS, color: C.ink2, align: 'right', alpha: a });
+    line(x0, Y, x1, Y, { color: C.grid, alpha: a * 0.6 });
+    const pb = ap(t, 2.6 + i * 0.12, 1.6), pr = ap(t, 8.3 + i * 0.12, 1.6), pf = ap(t, 10.2 + i * 0.05);
+    const lH = Math.log10(r.H), lF = Math.log10(r.H_free), lR = Math.log10(r.H_recipe);
+    line(x(r.H), Y, x(10 ** (lH + (lR - lH) * pr)), Y, { color: C.orange, lw: 1.2, alpha: 0.5 * pr });
+    ctx.save(); ctx.globalAlpha = pf; ctx.fillStyle = C.red; ctx.fillRect(x(r.H_42) - 1.5, Y - 9, 3, 18); ctx.restore();
+    if (pr > 0) dot(x(10 ** (lH + (lR - lH) * pr)), Y, 5.5, C.orange, 1);
+    if (pb > 0) dot(x(10 ** (lH + (lF - lH) * pb)), Y, 5.5, C.blue, 1);
+    dot(x(r.H), Y, 5.5, C.ink, a, C.bg);
+  });
+} });
+
+/* 9. the paper's regime */
+scenes.push({ dur: 18, caps: [
+  [0.3, 8.6, `In the paper’s own regime the estimate checks out. On sizes alone, a = 1, b = 2^(10¹⁵), c = 3^${PAPER.name.split('3^')[1] || ''} with H ≈ ${sci(PAPER.H, 1)}, the recipe gives ${sg(PAPER.recipe.nu, 3)} H per unit T.`],
+  [8.9, 17.7, `That clears the needed ${fx(-zeta, 3)} H by a wide margin, and the norm at infinity of the probe for A, ${(paperInfA / PAPER.H).toFixed(4)} H, sits inside the paper’s bound (4.7), ${(paperBound / PAPER.H).toFixed(4)} H.`]], draw(t) {
+  header('9', 'In the paper’s own regime the estimate checks out', 'abcp saving 1 2^(10^15) 3^630929753571457 --hypothetical  (sizes only: no such triple)', ap(t, 0));
+  const a1 = ap(t, 0.5), a2 = ap(t, 2.5);
+  box(40, 112, 580, 300, { alpha: a1 });
+  text('a real triple', 64, 146, { size: 16, color: C.ink2, alpha: a1 });
+  mt(TOP.name, 64, 186, { size: 28, alpha: a1 });
+  text(`H = ${fx(TOP.H)}`, 64, 216, { size: 16, color: C.ink2, alpha: a1 });
+  text('paper’s recipe', 64, 262, { size: 15, color: C.ink2, alpha: a1 }); text(`${sci(REC.nu, 2)} H`, 64, 298, { size: 30, fam: SERIF, weight: 600, alpha: a1 }); status(false, 400, 292, a1);
+  text('best E and b', 64, 342, { size: 15, color: C.ink2, alpha: a1 }); text(`${sg(B.nu, 3)} H`, 64, 378, { size: 30, fam: SERIF, weight: 600, alpha: a1 }); status(false, 400, 372, a1);
+  box(660, 112, 580, 300, { alpha: a2, stroke: C.good });
+  text('the paper’s regime, on sizes alone', 684, 146, { size: 16, color: C.ink2, alpha: a2 });
+  mt('a = 1,   b = 2^{10^{15}},   c = 3^{630929753571457}', 684, 186, { size: 26, alpha: a2 });
+  text(`H ≈ ${sci(PAPER.H, 2)},   η = ${PAPER.eta},   E = ${comma(PAPER.recipe.E)},   k = ${sci(PAPER.recipe.k, 2)}`, 684, 216, { size: 16, color: C.ink2, alpha: a2 });
+  const a3 = ap(t, 4.0);
+  text('paper’s recipe', 684, 262, { size: 15, color: C.ink2, alpha: a3 }); text(`${sg(PAPER.recipe.nu, 3)} H`, 684, 298, { size: 30, fam: SERIF, weight: 600, alpha: a3 }); status(true, 1020, 292, a3);
+  text(`needed ≤ ${fx(-zeta, 3)} H per unit T`, 684, 342, { size: 16, color: C.violet, alpha: a3 });
+  text(`best with E ≤ 40: ${sg(PAPER.best.nu, 4)} H`, 684, 378, { size: 16, color: C.ink2, alpha: a3 });
+  const a4 = ap(t, 8.9);
+  box(40, 430, 1200, 160, { alpha: a4, fill: C.surf2 });
+  text('the norm at infinity of the probe for A, per unit T, against the paper’s bound (4.7)', 64, 462, { size: 16, alpha: a4 });
+  const bx = lin(0, 0.6, 64, 1100);
+  [['computed', paperInfA / PAPER.H, C.ink, 500], ['(4.7): (H + log A)/2 + 3εH', paperBound / PAPER.H, C.violet, 548]].forEach(([s, v, c, Y], i) => {
+    const p = ap(t, 9.4 + i * 0.8, 1.2); rect(bx(0), Y - 16, (bx(v) - bx(0)) * p, 22, c, 0.9 * a4, 3);
+    text(`${s}:  ${v.toFixed(4)} H`, bx(v) + 12, Y, { size: 16, color: C.ink, alpha: p });
+  });
+} });
+
+/* 10. what it shows */
+scenes.push({ dur: 27, caps: [
+  [0.3, 8.8, 'This is not a refutation. Proposition 4.1 is only claimed above an enormous height H_min, and the paper states (4.1)–(4.2) before its estimate applies. The saving fails exactly where those conditions fail.'],
+  [9.1, 17.8, 'What it does show: the heuristic saving (H − R)/2 is a few nats at real triples, while the construction’s fixed overheads are several nats per unit T; and the paper’s sufficient conditions are far from sharp.'],
+  [18.1, 26.7, 'What it does not test: Theorem 2.1 itself, the certificates from Section 5 on, or J₀ ≥ 1 in the paper’s regime. And the best free choice leaves the paper’s recipe, so it shows robustness, not a better construction.']], draw(t) {
+  header('10', 'What this shows, and what it does not', null, ap(t, 0));
+  const a1 = ap(t, 0.3);
+  box(40, 92, 1200, 150, { alpha: a1, stroke: C.orange });
+  text('Is a failure at real triples evidence against the proof?  No.', 64, 126, { size: 20, weight: 700, alpha: a1 });
+  para(`Proposition 4.1 says no list of M exceptional triples with H₁ ≥ H_min and H_{i+1} ≥ ΛH_i exists, and the deduction of abc only uses it above H_min. The probes of Section 4 are never asked to save anything at a triple that actually exists, and the paper says in (4.1)–(4.2) what it needs before its estimate applies. The computation agrees: the saving fails exactly where those conditions fail, and holds well before they are met.`, 64, 156, 1150, { size: 16, color: C.ink2, alpha: a1 });
+  const a2 = ap(t, 9.1), a3 = ap(t, 18.1);
+  box(40, 258, 590, 334, { alpha: a2 });
+  text('What it shows', 64, 290, { size: 19, weight: 700, color: C.blue, alpha: a2 });
+  const shows = [
+    `At all ${comma(nAll)} triples tested, (2.1) fails for every E and b; the best sum is not even negative.`,
+    `The heuristic saving (H − R)/2 carries overheads of several nats per unit T: digits of empty factors, part-empty digits, log b, grouping.`,
+    `The recipe already holds at H ≈ ${sci(TOP.cross.H_recipe, 1)}, about ${sci(TOP.cross.H_42 / TOP.cross.H_recipe, 1)} times below (4.2): the sufficient conditions are far from sharp.`,
+    `In the paper’s regime the recipe gives ${sg(PAPER.recipe.nu, 3)} H, within the bound (4.7).`];
+  let yy = 322; shows.forEach((s, i) => { const a = ap(t, 9.6 + i * 1.6); text('•', 64, yy, { size: 16, alpha: a }); yy += para(s, 82, yy, 530, { size: 15, alpha: a }) + 8; });
+  box(650, 258, 590, 334, { alpha: a3 });
+  text('What it does not show', 674, 290, { size: 19, weight: 700, color: C.ink2, alpha: a3 });
+  const nots = [
+    'Anything about Theorem 2.1, Proposition 3.1 or the certificates G from Section 5 on: only the probes’ norms are computed.',
+    'J₀ ≥ 1 in the paper’s regime: there the estimate carries the margin 3ρ + 1/T ≤ ε, which was not evaluated.',
+    'That no other construction could do better at small sizes: the best free choice leaves the recipe but keeps its shape.',
+    'Lemma 3.2 (the Witt length s ≥ 2^⌈10⁶/ε⌉) is a separate question (abcp vanish).'];
+  yy = 322; nots.forEach((s, i) => { const a = ap(t, 18.6 + i * 1.4); text('•', 674, yy, { size: 16, color: C.ink2, alpha: a }); yy += para(s, 692, yy, 530, { size: 15, color: C.ink2, alpha: a }) + 8; });
+} });
+
+/* 11. reproduce */
+scenes.push({ dur: 13, caps: [
+  [0.3, 12.6, 'Everything here is computed by abcp in abcpaper/ (abcp saving, abcp sweep, abcview views 11 to 13). The report local_saving.pdf has the details.']], draw(t) {
+  header('11', 'Reproduce', 'github.com/oneman/motizukipdf, abcpaper/', ap(t, 0));
+  const a = ap(t, 0.4);
+  box(40, 104, 1200, 380, { alpha: a, fill: '#121212' });
+  const L = [
+    ['make -C abcpaper && make -C abcpaper view', ''],
+    [`abcpaper/abcp saving ${TOP.logA ? '2 6436341' : ''}`, 'one triple: the sum, its parts, the best E and b, the crossover'],
+    ['abcpaper/abcp sweep', `${recs.length} records + every hit with c ≤ 10⁶, q ≥ ${SW.qmin}`],
+    ['abcpaper/abcp sweep --q 1.0 --no-cross', `all ${comma(nAll)} hits with c ≤ 10⁶`],
+    ['abcpaper/abcp saving 1 2^1000000000000000 3^630929753571457 --hypothetical', 'the paper’s regime'],
+    ['abcpaper/abcview', 'views 11 (s), 12 (m), 13 (l)'],
+    ['node abcpaper/report/build.js', 'the report, local_saving.pdf'],
+    ['node abcpaper/movie/build.js', 'this film'],
+    ['make -C abcpaper check', 'the tests, including the closed form against bignum probes'],
+  ];
+  L.forEach(([c, d], i) => { const ai = ap(t, 0.8 + i * 0.35); text(c, 64, 144 + i * 38, { size: 16, fam: MONO, alpha: ai }); if (d) text(d, 1216, 144 + i * 38, { size: 14, color: C.ink2, align: 'right', alpha: ai }); });
+  text('The local saving (2.1) at real abc triples  ·  abcpaper', W / 2, 540, { size: 18, fam: SERIF, color: C.ink2, align: 'center', alpha: ap(t, 4) });
+} });
+
+/* ------------------------------------------------------------------ timeline */
+const TOTAL = scenes.reduce((s, x) => s + x.dur, 0);
+window.TOTAL = TOTAL;
+window.render = function (t) {
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  let acc = 0;
+  for (const sc of scenes) {
+    if (t < acc + sc.dur || sc === scenes[scenes.length - 1]) {
+      const tl = t - acc; ctx.save(); sc.draw(tl); ctx.restore();
+      const fade = Math.min(ease(tl / 0.5), ease((sc.dur - tl) / 0.5)); if (fade < 1) { ctx.save(); ctx.globalAlpha = 1 - fade; ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H - 108); ctx.restore(); }
+      captionBar(sc.caps, tl);
+      break;
+    }
+    acc += sc.dur;
+  }
+  progressBar(t, TOTAL);
+};
+window.captions = function () { const out = []; let acc = 0; for (const sc of scenes) { for (const [a, b, s] of sc.caps) out.push([acc + a, acc + b, s]); acc += sc.dur; } return out; };
+window.frame = function (t, q) { window.render(t); return cv.toDataURL('image/jpeg', q || 0.92); };
+window.ready = true;
+</script></body></html>

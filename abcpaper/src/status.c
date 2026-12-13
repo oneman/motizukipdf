@@ -14,6 +14,7 @@ const char *const abcp_status[][3] = {
     { "3",     "Proposition 3.1 (certificate G mod p)",         "DESCRIBED" },
     { "4",     "E-grouping, digits, a_l, b_e, h_l, probes",     "COMPUTED (`triple`); local saving (2.1) reported as holding or failing" },
     { "4",     "probe matrices, ranks, Lemma 4.2 pairing",      "COMPUTED entry by entry at tiny sizes (`triple --materialize`)" },
+    { "4",     "local saving (2.1): margin, sweep, crossover",   "COMPUTED exactly at J0 = 0 (`saving`, `sweep`); fails at real triples, holds scaled up" },
     { "5",     "BCH sign matrix, moments (5.1), sigma_d",       "COMPUTED exactly (`signs`)" },
     { "5",     "Lemma 5.4 Koszul freeness",                     "TESTED degree by degree via Hilbert series (`signs`)" },
     { "5",     "Lemma 5.1 map T",                               "DESCRIBED" },

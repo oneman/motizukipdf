@@ -19,7 +19,7 @@ only a C11 compiler and libm (plus libxcb and cairo for the viewer).
 ```sh
 make -C abcpaper            # ./abcp
 make -C abcpaper view       # ./abcview (pkg-config xcb cairo)
-make -C abcpaper check      # self-tests and known values (37 checks, 38 with abcview built)
+make -C abcpaper check      # self-tests and known values (44 checks, 45 with abcview built)
 abcpaper/abcp tour          # every stage once, in the order of the proof (about 1 s)
 ```
 
@@ -28,6 +28,8 @@ abcpaper/abcp tour          # every stage once, in the order of the proof (about
 | command | paper | what it does |
 |---|---|---|
 | `abcp triple A B [C]` | §1, §4.2–4.3 | a triple with its radical, H, R, quality and range I_j; the E-grouping (4.3), digit coordinates in base b = ⌈c^(1/k)⌉, digit polynomials a_l and h_l, the probe shapes (4.6) and the balance of local norms; reports whether the local saving (2.1) holds. Numbers may be given factored (`2^5*3*7^2`); `--hypothetical` accepts A + B ≠ C so that the paper's regime (H ≫ k U0) can be run on sizes alone; `--materialize` writes small probe matrices entry by entry and checks ranks and the pairing of Lemma 4.2 |
+| `abcp saving A B [C]` | §4.1–4.3, (2.1) | the local saving at one triple, exactly (J0 = 0, where the probes have one column): the sum over places split into the paper's heuristic (R − log B)/2 plus named overheads, the paper's recipe, the best free E and base b, the margin as E, b, T and η move, and the height at which the same shape scaled up satisfies (2.1); `--json F` for the report and the movie |
+| `abcp sweep [N]` | §4.3, (2.1) | the same at the 13 record triples of quality > 1.5 and every abc hit with c ≤ N (default 10⁶, `--q` sets the least quality), with the crossover heights; `--csv`, `--json` |
 | `abcp witt` | §2 | Witt vectors over F_p: the integer map Z/p^s ≅ W_s(F_p), ghost components, the ring laws slot by slot, Witt jets of z + Δ with weights and energies; `--selftest` checks Lemma 2.2, (2.3) and pX = V(X^p) for seven (p, s) |
 | `abcp vanish` | §3 | the exact counts behind Lemma 3.2 (dim V, the extractions for conditions (a) and (b), the concentration (3.1)) and the zero estimate (3.3) of Lemma 3.4 |
 | `abcp signs` | §5 | the BCH sign matrix of Lemma 5.2 with the moment conditions (5.1) checked exactly, the σ_d translation identity, and Koszul freeness (Lemma 5.4) tested degree by degree |
@@ -43,10 +45,21 @@ abcpaper/abcp tour          # every stage once, in the order of the proof (about
 
 ## What the numbers show
 
-- **At real triples the local saving fails.** For 2 + 3¹⁰·109 = 23⁵ at feasible k and T,
-  the infinite place costs 7.3 H per unit T and nothing is saved, far from the needed
-  −ζH. The paper needs k ≥ (U0 + 2)/ε and H ≥ k log 2, and `abcp triple` says which of
-  these fail.
+- **At real triples the local saving fails, for every choice of parameters.** At J0 = 0 the
+  sum in (2.1) is exactly min_l (log h_l(z) + L_l log b) − Σ_l log h_l(z) (`abcp saving`
+  checks this against the bignum probes). With the paper's own E = ⌈3000/η⌉ it is about
+  10⁶ H at 2 + 3¹⁰·109 = 23⁵: each of 29 996 factors G_le = 1 still takes a whole digit.
+  With E and the base b free (E ≤ 40, J0 = 0, T → ∞, the most favourable case) the best is
+  +0.199 H against the needed −0.075 H, and `abcp sweep` finds the same at all 113 triples
+  (13 records, every hit with c ≤ 10⁶ and q ≥ 1.2): (2.1) holds at none, and the sum is not
+  even negative at any. The overheads are fixed in nats (log b for the T spare degrees,
+  part-empty top digits, whole digits for empty factors, the E-grouping loss) while the
+  saving grows like H.
+- **Scaled up, the same shapes start to save.** Multiplying every log p by λ keeps the
+  quality: the record shapes satisfy (2.1) from H ≈ 66 to 1 950 with E and b free
+  (c ≈ 10²⁸ to 10⁸⁴⁵), from H ≈ 1.5·10⁸ to 3·10⁹ with the paper's recipe, and the
+  paper's own sufficient condition (4.2) asks for H ≥ 6.1·10¹⁴. Failure at real triples is
+  what the construction predicts; it is not evidence against the proof.
 - **In the paper's regime it holds.** Run on sizes alone (a = 1, b = 2^(10¹⁵),
   c = 3^630929753571457, η = 0.3, ε = η/1000, E = 10000, k = 1.7·10¹¹), every hypothesis
   of §4.1 holds and the total is −0.498 H per unit T, below −ζH = −0.075 H and within the
@@ -59,8 +72,9 @@ abcpaper/abcp tour          # every stage once, in the order of the proof (about
 
 ## The viewer
 
-`abcview` opens a 1280×800 window with ten views (keys 1–9 and 0, arrows or space to step,
-r for new random data, q to quit). `abcview --png FILE --view K --scale 2` and
+`abcview` opens a 1280×800 window with thirteen views (keys 1–9 and 0, then s, m and l for
+views 11–13, arrows or space to step, r for new random data, t for the next record triple
+in views 12 and 13, q to quit). `abcview --png FILE --view K --scale 2` and
 `abcview --all DIR` render the same pictures without an X server; `docs/` holds them at
 scale 1.
 
@@ -71,6 +85,8 @@ scale 1.
 | ![](docs/view-05.png) sign matrix and Koszul freeness | ![](docs/view-06.png) normal form g = N(g) h |
 | ![](docs/view-07.png) Hermite transport | ![](docs/view-08.png) four points and Figure 5 |
 | ![](docs/view-09.png) sizes of the constants | ![](docs/view-10.png) computed or described |
+| ![](docs/view-11.png) (2.1) at real triples | ![](docs/view-12.png) the margin over E and b |
+| ![](docs/view-13.png) the crossover heights | |
 
 ## Files
 
@@ -86,6 +102,7 @@ scale 1.
 | `src/transport.c` | `hermite`, `mword`; Section 7 |
 | `src/tensor.c` | `fourpts`, `tensor4`, positions; Sections 9–12 |
 | `src/params.c` | `chain`, `huge` (iterated exponentials); Sections 8, 12, Appendix A |
+| `src/saving.c` | `shape`, `sv_res`; the exact sum in (2.1) at J0 = 0, its decomposition, the best E and b, the recipe, the crossover |
 | `src/curves.c` | `zpoly`, `bform`, permutations; Sections 1, 17 |
 | `src/abcp.c`, `src/abcview.c` | the command line and the viewer |
 | `tests/run.sh` | `make check` |
@@ -106,6 +123,7 @@ scale 1.
 | 3 | Proposition 3.1 (certificate G mod p) | DESCRIBED |
 | 4 | E-grouping, digits, a_l, b_e, h_l, probes | COMPUTED (`triple`); local saving (2.1) reported as holding or failing |
 | 4 | probe matrices, ranks, Lemma 4.2 pairing | COMPUTED entry by entry at tiny sizes (`triple --materialize`) |
+| 4 | local saving (2.1): margin, sweep, crossover | COMPUTED exactly at J0 = 0 (`saving`, `sweep`); fails at real triples, holds scaled up |
 | 5 | BCH sign matrix, moments (5.1), sigma_d | COMPUTED exactly (`signs`) |
 | 5 | Lemma 5.4 Koszul freeness | TESTED degree by degree via Hilbert series (`signs`) |
 | 5 | Lemma 5.1 map T | DESCRIBED |
