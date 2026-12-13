@@ -6,7 +6,7 @@ CC      ?= cc
 CFLAGS  ?= -O2 -std=c11 -Wall -Wextra -pedantic
 LDLIBS   = -lm
 LIB      = src/bn.o src/nt.o src/linalg.o src/triple.o src/witt.o src/vanish.o src/polar.o \
-           src/unitri.o src/transport.o src/tensor.o src/params.o src/curves.o src/status.o
+           src/unitri.o src/transport.o src/tensor.o src/params.o src/curves.o src/status.o src/saving.o
 HDR      = $(wildcard src/*.h)
 VIEWFLAGS = $(shell pkg-config --cflags xcb cairo 2>/dev/null)
 VIEWLIBS  = $(shell pkg-config --libs xcb cairo 2>/dev/null)

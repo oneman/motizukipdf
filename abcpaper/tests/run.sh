@@ -45,9 +45,16 @@ expect "Belyi genus 2"                     "so g = 2"                           
 expect "Belyi count n - (2g - 2)"          "= n - (2g - 2) = 3 : yes"           $A belyi "(1 2 3 4 5)" "(1 2 3 4 5)"
 expect "(17.1) for a plane quartic"        "equal (exactly, times N)"           $A rh --N 4
 expect "status table"                      "IMPORTED [34, Thm A.1]"             $A status
+expect "(2.1) formula = bignum probes"     ": agree"                            $A saving 2 6436341
+expect "(2.1) best choice at 23^5 fails"   "best: E = 3, b = 2: sum/T = +3.1126" $A saving 2 6436341
+expect "(2.1) recipe at 23^5"              "29996 empty factors cost 1.107e+06 H" $A saving 2 6436341
+expect "(2.1) crossover, best choice"      "(2.1) with zeta = eta/4       H = 81.5" $A saving 2 6436341
+expect "(2.1) crossover, recipe"           "(E = ceil(3000/eta))       H = 1.484e+08" $A saving 2 6436341
+expect "(2.1) holds in the paper regime"   "-> (2.1) HOLDS"                     $A saving 1 2^1000000000000000 3^630929753571457 --hypothetical
+expect "(2.1) sweep: no real triple"       "satisfies (2.1) at 0 of 62"         $A sweep 100000 --no-cross
 if [ -x ./abcview ]; then
     d=$(mktemp -d)
-    if ./abcview --all "$d" && [ "$(ls "$d"/view-*.png 2>/dev/null | wc -l)" -eq 10 ]; then pass=$((pass + 1)); echo "ok    abcview renders its 10 views headless"
+    if ./abcview --all "$d" && [ "$(ls "$d"/view-*.png 2>/dev/null | wc -l)" -eq 13 ]; then pass=$((pass + 1)); echo "ok    abcview renders its 13 views headless"
     else fail=$((fail + 1)); echo "FAIL  abcview --all"; fi
     rm -rf "$d"
 fi
