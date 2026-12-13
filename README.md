@@ -56,6 +56,15 @@ built, and computes the finite label combinatorics exactly. Terminal: `make -C e
 The process functions, pipeline, checks and verdicts described below predate it and were
 written without IUT I; the explorer does not rely on them.
 
+## abc: OpenAI's December 2026 paper beside IUT (`abc/`)
+
+`abc/abcdemo` is a small standalone C program for the ideas of "The abc conjecture"
+(OpenAI, 11 Dec 2026): radicals and quality, the paper's arithmetic saving, Witt vectors
+and the integer map Z/p^s → W_s(F_p), exceptional ranges (Theorem D), and the Frey curve
+that IUT starts from. `make -C abc check && abc/abcdemo tour`. See [abc/README.md](abc/README.md).
+The 4K comparison picture is `docs/abc-iut-vs-openai-infographic.png`
+(`node scripts/infographic/abc-iut-vs-openai.js`).
+
 ## Build and run (C)
 
 ```sh
