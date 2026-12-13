@@ -434,7 +434,7 @@ static int cmd_saving(args *A)
         fprintf(j, "\n  ],\n  \"T\": [");
         for (int i = 0; i < 10; i++) { sv_par P = { eta, eta / 1000, best.E, best.k, best.k ? 0 : best.b, Ts[i] }; sv_res r; sv_eval(&s, &P, &r); fprintf(j, "%s{\"T\": %ld, \"nu\": %.10g}", i ? ", " : "", Ts[i], r.nu); }
         fprintf(j, "],\n  \"curve\": [");
-        for (int i = 0; i <= 8 * 11; i++) {
+        for (int i = 0; i <= 8 * 14; i++) {
             double lam = pow(10, i / 8.0); shape sc; shape_scale(&s, lam, &sc); sv_res rb, rr;
             sv_best(&sc, eta, eta / 1000, Emax, 0, &rb);
             int okr = hasrec && sv_recipe(&sc, eta, 0, &rr);
@@ -467,7 +467,7 @@ static void utf8_fit(char *out, int len, const char *s, int w)
     out[o] = 0;
 }
 
-typedef struct { shape s; double eta; int hasrec; sv_res rec, best; sv_cross x; uint64_t a, c; } sweep_row;
+typedef struct { shape s; double eta; int hasrec, record; sv_res rec, best, rec42; sv_cross x; uint64_t a, c; } sweep_row;
 static int row_cmp(const void *p, const void *q) { const sweep_row *x = p, *y = q; return x->s.q < y->s.q ? 1 : x->s.q > y->s.q ? -1 : 0; }
 static int dbl_cmp(const void *p, const void *q) { double x = *(const double *)p, y = *(const double *)q; return x < y ? -1 : x > y; }
 
@@ -488,7 +488,7 @@ static int cmd_sweep(args *A)
     if (records) for (int i = 0; i < sv_nrecords; i++) {
         triple t; triple_init(&t);
         if (!triple_parse(&t, sv_records[i][0], sv_records[i][1], sv_records[i][2], err, sizeof err)) { fprintf(stderr, "abcp: record %d: %s\n", i + 1, err); triple_clear(&t); continue; }
-        shape_from_triple(&t, &R[m].s);
+        shape_from_triple(&t, &R[m].s); R[m].record = 1;
         R[m].a = bn_fits_i64(&t.x[0].v) ? (uint64_t)bn_get_i64(&t.x[0].v) : 0;
         R[m].c = bn_fits_i64(&t.x[2].v) ? (uint64_t)bn_get_i64(&t.x[2].v) : 0;
         m++; triple_clear(&t);
@@ -517,7 +517,11 @@ static int cmd_sweep(args *A)
         w->eta = eta_for(&w->s, eta0);
         w->hasrec = 3 / (w->eta / 1000) <= 200000 && sv_recipe(&w->s, w->eta, 0, &w->rec);
         sv_best(&w->s, w->eta, w->eta / 1000, Emax, 0, &w->best);
-        if (w->hasrec) { nrec++; nrec_hold += w->rec.holds; }
+        if (w->hasrec) {
+            nrec++; nrec_hold += w->rec.holds;
+            shape s42; shape_scale(&w->s, sv_recipe_height(w->eta, NULL) / w->s.H, &s42);   /* the same shape at the height (4.2) asks for */
+            sv_recipe(&s42, w->eta, 0, &w->rec42);
+        }
         nfree_hold += w->best.holds;
         nneg += w->best.ok_max && w->best.total < 0;
         if (cross) {
@@ -554,6 +558,8 @@ static int cmd_sweep(args *A)
                hs[0], hs[nhs - 1], hs[nhs / 2], hs[0] / log(10.0), hs[nhs - 1] / log(10.0));
         if (nhr) printf("  the paper's recipe starts at H*rec between %.3e and %.3e (median %.3e)\n", hr[0], hr[nhr - 1], hr[nhr / 2]);
         printf("  the paper's own sufficient height (4.2) at eta = %g: H >= %.3e\n", eta0, H42);
+        long n42 = 0, h42 = 0; for (long i = 0; i < m; i++) if (R[i].hasrec) { n42++; h42 += R[i].rec42.holds; }
+        printf("  every shape scaled to its height (4.2): the recipe satisfies (2.1) at %ld of %ld\n", h42, n42);
     }
     if (csv) {
         FILE *f = fopen(csv, "w");
@@ -579,11 +585,12 @@ static int cmd_sweep(args *A)
                 sweep_row *w = &R[i];
                 char rs[32]; if (w->hasrec) snprintf(rs, sizeof rs, "%.8g", w->rec.nu); else snprintf(rs, sizeof rs, "null");
                 fprintf(f, "%s\n {\"name\": \"%s\", \"record\": %d, \"H\": %.8g, \"R\": %.8g, \"q\": %.8g, \"eta\": %.8g, \"recipe\": %s, \"best\": %.8g, \"E\": %d, \"b\": %llu, \"empty\": %.8g, \"partial\": %.8g, \"group\": %.8g, \"norm\": %.8g, \"heur\": %.8g, \"holds\": %d, \"ok_max\": %d, \"target\": %.8g",
-                        i ? "," : "", w->s.name, w->c == 0 || w->c > N, w->s.H, w->s.R, w->s.q, w->eta,
+                        i ? "," : "", w->s.name, w->record, w->s.H, w->s.R, w->s.q, w->eta,
                         rs, w->best.nu, w->best.E, (unsigned long long)w->best.b,
                         w->best.d_empty / w->s.H, w->best.d_partial / w->s.H, w->best.d_group / w->s.H, w->best.d_norm / w->s.H, w->best.heur / w->s.H,
                         w->best.holds, w->best.ok_max, -w->best.zeta);
-                if (cross) fprintf(f, ", \"H_free\": %.8g, \"H_neg\": %.8g, \"H_recipe\": %.8g", isfinite(w->x.H_free) ? w->x.H_free : -1, isfinite(w->x.H_neg) ? w->x.H_neg : -1, isfinite(w->x.H_recipe) ? w->x.H_recipe : -1);
+                if (w->hasrec) fprintf(f, ", \"H_42\": %.8g, \"recipe_at_42\": %.8g, \"recipe_at_42_holds\": %d", sv_recipe_height(w->eta, NULL), w->rec42.nu, w->rec42.holds);
+                if (cross) fprintf(f, ", \"H_free\": %.8g, \"H_neg\": %.8g, \"H_recipe\": %.8g, \"free_E\": %d", isfinite(w->x.H_free) ? w->x.H_free : -1, isfinite(w->x.H_neg) ? w->x.H_neg : -1, isfinite(w->x.H_recipe) ? w->x.H_recipe : -1, w->x.at_free.E);
                 fprintf(f, "}");
             }
             fprintf(f, "\n]}\n"); fclose(f); printf("  wrote %s\n", jf);

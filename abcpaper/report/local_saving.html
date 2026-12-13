@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The local saving (2.1) at real abc triples</title>
+<!--
+  Source of local_saving.pdf (abcpaper/report/build.js). Math goes between \( … \) and \[ … \] (KaTeX).
+  Placeholders: {{key}} for a number, {{svg:name}} for a figure, {{table:name}} for a table, all built
+  by build.js from the --json output of abcp. No number about a triple is typed in here.
+-->
+<style>
+  @page { size: letter; }
+  :root { --ink: #191919; --soft: #666666; --rule: #e2e2e2; --blue: #257de0; --orange: #f47230; --violet: #6a4ce2; --red: #ec4647; --tint: #f4f7fb; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; color: var(--ink); background: #fff; font: 10.2pt/1.5 'Source Serif 4', 'DejaVu Serif', serif; hyphens: auto; text-align: justify; }
+  h1, h2, h3, .sans, table, figcaption, .box h4 { font-family: Inter, 'DejaVu Sans', sans-serif; }
+  h1 { font-size: 21pt; line-height: 1.2; margin: 0 0 4pt; text-align: left; }
+  .sub { font: 11pt/1.4 Inter, 'DejaVu Sans', sans-serif; color: var(--soft); margin: 0 0 3pt; text-align: left; }
+  .meta { font: 8.6pt/1.4 Inter, 'DejaVu Sans', sans-serif; color: var(--soft); margin-bottom: 12pt; text-align: left; }
+  h2 { font-size: 13.5pt; margin: 18pt 0 6pt; padding-bottom: 3pt; border-bottom: 1.2pt solid var(--rule); break-after: avoid; text-align: left; }
+  h2 .no { color: var(--blue); margin-right: 6pt; }
+  h2.newpage { break-before: page; margin-top: 0; }
+  h3 { font-size: 10.8pt; margin: 12pt 0 3pt; break-after: avoid; text-align: left; }
+  p { margin: 0 0 6.5pt; }
+  .box { border: 1pt solid #cfd9e6; background: var(--tint); border-radius: 5pt; padding: 8pt 11pt 4pt; margin: 8pt 0 12pt; break-inside: avoid; }
+  .box h4 { margin: 0 0 4pt; font-size: 10pt; color: var(--blue); }
+  .box.warn { border-color: #e9d3c6; background: #fdf6f1; }
+  .box.warn h4 { color: #b5541c; }
+  ol.find, ul.tight { margin: 2pt 0 6pt; padding-left: 15pt; }
+  ol.find li, ul.tight li { margin-bottom: 3.5pt; }
+  figure { margin: 8pt 0 12pt; break-inside: avoid; }
+  figcaption { font-size: 8.4pt; line-height: 1.42; color: var(--soft); margin-top: 3pt; text-align: left; }
+  figcaption b { color: var(--ink); }
+  table { border-collapse: collapse; margin: 6pt 0 10pt; font-size: 8.6pt; break-inside: avoid; }
+  table.num td, table.num th { padding: 2.2pt 6pt; border-bottom: 0.6pt solid var(--rule); text-align: right; white-space: nowrap; }
+  table.num td:first-child, table.num th:first-child { text-align: left; white-space: normal; }
+  table.num th { font-weight: 600; color: var(--soft); border-bottom: 1pt solid #bbb; }
+  table.num tr.sum td { font-weight: 700; border-top: 1pt solid #999; }
+  table.small { font-size: 7.8pt; width: 100%; }
+  table.tiny { font-size: 6.9pt; width: 100%; break-inside: auto; }
+  table.tiny td, table.tiny th { padding: 1.1pt 4pt; }
+  table.tiny tr.rec td { background: #fff4ee; }
+  .soft { color: var(--soft); }
+  code, .mono { font-family: 'DejaVu Sans Mono', monospace; font-size: 8.6pt; }
+  pre { font-family: 'DejaVu Sans Mono', monospace; font-size: 8pt; line-height: 1.4; background: #f6f6f6; border: 0.6pt solid var(--rule); border-radius: 3pt; padding: 6pt 8pt; white-space: pre-wrap; break-inside: avoid; text-align: left; }
+  .katex { font-size: 1.03em; }
+  .katex-display { margin: 5pt 0 7pt; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14pt; }
+  .tag { display: inline-block; font: 600 7.6pt Inter, sans-serif; padding: 0.5pt 5pt; border-radius: 7pt; vertical-align: 1pt; }
+  .tag.fail { background: #fde4e3; color: #a3221f; } .tag.hold { background: #e1edfb; color: #1757ac; }
+</style>
+</head>
+<body>
+
+<h1>Why the local saving (2.1) fails at real abc triples, and where it starts to hold</h1>
+<p class="sub">A computational report on Section 4 of OpenAI’s “The abc conjecture” (11 December 2026)</p>
+<p class="meta">Computed with <span class="mono">abcpaper</span> (<span class="mono">abcp saving</span>, <span class="mono">abcp sweep</span>, <span class="mono">abcview</span> views 11–13) · every number below is read from the program’s output by the build script · US Letter</p>
+
+<div class="box">
+<h4>Findings in one paragraph each</h4>
+<ol class="find">
+<li><b>The sum in (2.1) has an exact closed form.</b> At \(J_0 = 0\), which is the paper’s own case at every \(T\) that can be written down, each probe has one column and the sum over places that (2.1) bounds equals \(\min_\ell(\log h_\ell(z) + L_\ell\log b) - \sum_\ell \log h_\ell(z)\). The program checks this against the entry-by-entry bignum probes on {{nchk}} parameter sets. \(J_0 = 0\) and \(T\to\infty\) are also the most favourable choices, so a failure found with them is a failure for every \(T\) and \(J_0\).</li>
+<li><b>At real triples it fails for every choice of parameters.</b> At \(2 + 3^{10}\cdot 109 = 23^5\) the paper’s own recipe gives a sum of about {{recNu}}\(\,H\) per unit \(T\), because {{recNempty}} of the {{recNE3}} factors \(G_{\ell e}\) equal 1 and each still takes a whole digit. Freeing \(E\) and the base \(b\) completely, the best is {{bestNu}}\(\,H\) against the needed \(-\eta H/4 = {{targetH}}\,H\). Across {{nSweep}} triples (the {{nRec}} record triples and every abc hit with \(c\le 10^6\) and quality at least {{sweepQ}}) and again across all {{nAll}} hits with \(c \le 10^6\), (2.1) holds at {{nHold}} and {{allHold}} of them, and the sum is not even negative at any.</li>
+<li><b>The reason is a mismatch of scales.</b> The construction pays fixed costs measured in nats: \(\log b\) for the \(T\) spare degrees, part-empty top digits, a whole digit for every empty factor, and the saving lost to grouping exponents. At the best choice these come to {{overMin}} to {{overMax}} nats per unit \(T\) (median {{overMed}}). The saving the paper’s heuristic promises is \((H-R)/2\), which at real triples is only a few nats.</li>
+<li><b>Scaled up, the same shapes start to save.</b> Multiplying every \(\log p\) of a triple by \(\lambda\) keeps its quality and exponent pattern. The record shapes satisfy (2.1) from \(H\approx {{hFreeMin}}\) to {{hFreeMax}} with \(E\) and \(b\) free, from \(H \approx\) {{hRecMin}} to {{hRecMax}} with the paper’s recipe, and the paper’s own sufficient condition (4.2) starts at \(H \ge\) {{H42}}. At that height the recipe satisfies (2.1) for all {{n42}} of {{n42}} shapes tested.</li>
+<li><b>This is not a refutation.</b> Proposition 4.1 is only claimed for lists of triples above an enormous height \(H_{\min}\), which already exceeds (4.2). Failure at feasible sizes is what the construction predicts, and in the paper’s regime the computed sum meets the paper’s estimate with room to spare. Nothing here tests Theorem 2.1 itself.</li>
+</ol>
+</div>
+
+<h2><span class="no">1</span>What (2.1) asks, and how Section 4 meets it</h2>
+
+<p>Theorem 2.1 (finite obstruction) rules out a long list of labels \(i\) carrying, among other things, <i>integral matrices with a local saving</i>. For every large multiple \(T\) of \(T_0\) there must be probes \(S_{i,1},\dots,S_{i,b_0}\) of rank \(d\), supported in disjoint row blocks, with</p>
+\[ \log\max_\ell \|S_{i,\ell}\|_v \le 3TH_i \ \ (v\mid\infty), \qquad \sum_v n_v \min_\ell \log\|S_{i,\ell}\|_v \le -\zeta T H_i. \tag{2.1}\]
+<p>Section 4 builds these probes from an \(\eta\)-exceptional triple \(A + B = C\) (\(R \le (1-\eta)H\), with \(H = \log C\) and \(R = \log\operatorname{rad}(ABC)\)), with \(b_0 = 3\), one probe per entry, and \(\zeta = \eta/4\). The ingredients, in the paper’s notation, are:</p>
+<ul class="tight">
+<li><b>E-grouping (4.3).</b> \(A_\ell = \prod_{e=1}^{E} G_{\ell e}^{\,e}\) with \(E = \lceil 3/\varepsilon\rceil\), \(\varepsilon = \eta/1000\): a prime of exponent \(qE + r'\) puts \(p^q\) in \(G_{\ell E}\) and, if \(r' > 0\), one \(p\) in \(G_{\ell r'}\).</li>
+<li><b>Digits (4.4).</b> The base \(b = \lceil e^{H/k}\rceil\). Each \(G_{\ell e}\) has \(n_{\ell e} = 1 + \lfloor \log G_{\ell e}/\log b\rfloor\) digits, so at least one even when \(G_{\ell e} = 1\). The digit polynomials \(g_{\ell e}(t) = \sum_j t_{\ell e j}t_b^{\,j}\) and \(a_\ell = \prod_e g_{\ell e}^{\,e}\) have degrees \(k_\ell = \sum_e e\,n_{\ell e}\), and \(U_0 = E(E+1)/2\).</li>
+<li><b>Probes (4.5)–(4.6).</b> \(b_e = \lfloor T\max(0, \tfrac{e-1}{2} - 2\varepsilon e)\rfloor\), \(b'_e = \max(0, b_e - 2J_0)\), \(h_\ell = \prod_e g_{\ell e}^{\,b'_e}\); \(\mu_1 = k^* - (k^* - k_1)(\tfrac12 - \varepsilon)\), \(\mu_2 = \mu_3 = k^*\), \(L_\ell = \lceil \mu_\ell T\rceil + T - \deg h_\ell\); and \(S_{i,\ell}[(\ell, I), J] = [u^J]\big(h_\ell(z+u)(z+u)^I\big)\) for \(|I|\le L_\ell\), \(|J| \le J_0 = \lfloor\rho T\rfloor\).</li>
+</ul>
+<p>The paper explains the balance in one sentence (§4, p. 17): at a prime dividing \(A_\ell\) block \(\ell\) saves about half the multiplicity in excess of one, which per unit \(T\) is \((\log A + \log B + \log C - R)/2\) in total; at infinity the matrix for \(A\) costs about \((H + \log A)/2\); <i>“The two \(\log A\) terms cancel, leaving a net saving of about \((H-R)/2\).”</i> Since \(R \le (1-\eta)H\), that is at least \(\eta H/2\), twice what (2.1) needs. To make the word “about” rigorous the paper imposes, before the probes are built,</p>
+\[ k \ge \frac{U_0+2}{\varepsilon}, \qquad H_{\min} \ge k\log 2, \qquad \varepsilon H_{\min} \ge U_0\log(k+1) + (k+U_0+2)\log 3 + 1. \tag{4.1–4.2}\]
+<p>With \(\eta = 0.3\) these are \(E = {{recE}}\), \(U_0 \approx\) {{recU0}}, \(k \ge\) {{recK}}, and \(H \ge\) {{H42}}: the entries of a triple at the start of the paper’s list have about {{d42}} digits. The question of this report is what happens to (2.1) at triples that actually exist, whose \(H\) is at most about 50, and how far up one has to go before it holds.</p>
+
+<h2><span class="no">2</span>The exact sum</h2>
+
+<p>The paper’s choice \(\rho = \varepsilon/(400 s)\) with a Witt length \(s \ge 2^{\lceil 10^6/\varepsilon\rceil}\) makes \(J_0 = \lfloor \rho T\rfloor = 0\) for every \(T\) below \(400s/\varepsilon\), which is every \(T\) anyone could write down. Then each probe has the single column \(J = 0\), and its entries are \(h_\ell(z)\,z^I\) for \(|I| \le L_\ell\). Two facts make both sides of (2.1) exact:</p>
+<ul class="tight">
+<li>At infinity the coordinate \(z_0 = b\) is the largest (every digit is below \(b\)), so \(\|S_\ell\|_\infty = h_\ell(z)\,b^{L_\ell}\), reached at \(I = L_\ell e_b\).</li>
+<li>At a prime \(p\), the entry with \(I = 0\) is \(h_\ell(z)\) itself and every other entry is a multiple of it, so the least valuation is \(v_p(h_\ell(z))\). As \(h_\ell(z) = \prod_e G_{\ell e}^{b'_e}\) is built from the primes of \(A_\ell\) and the entries are coprime, only block \(\ell\) saves at \(p \mid A_\ell\); at every other prime all three minima are 0.</li>
+</ul>
+\[ \sum_v \min_\ell \log\|S_\ell\|_v \;=\; \min_\ell\big(\log h_\ell(z) + L_\ell \log b\big) \;-\; \sum_{\ell=1}^{3} \log h_\ell(z). \]
+<p><span class="mono">abcp saving</span> evaluates this formula with exact integers (the \(G_{\ell e}\), the base and the digits) and <span class="mono">abcp selftest</span> compares it with the bignum probes of <span class="mono">abcp triple</span>, which compute the norms from the entries independently: they agree on all {{nchk}} parameter sets tried (four triples, four values of \(E\), three of \(k\), three of \(T\)).</p>
+<p><b>Why a failure here is a failure everywhere.</b> If \(J_0 \ge 1\), the column \(J=0\) of the paper’s probe is the \(J_0 = 0\) matrix built with the smaller exponents \(b'_e = b_e - 2J_0\), so the norm at infinity can only be larger and the saving at the primes only smaller. Likewise \(T\) enters only through \(\lfloor T x_e\rfloor/T \le x_e\) and \(\lceil \mu T\rceil/T \ge \mu\), and both roundings cost (Section 3 shows each term). So the limit \(T\to\infty\) at \(J_0 = 0\) is the most favourable value the construction can produce, and it is what every “best” number below uses.</p>
+
+<h2><span class="no">3</span>Anatomy of the failure at \(2 + 3^{10}\cdot 109 = 23^5\)</h2>
+
+<p>The record triple of Reyssat has \(H = {{H}}\), \(R = {{R}}\) and quality \({{q}}\), so it is exceptional for every \(\eta \le {{etamax}}\); at \(\eta = 0.3\) (2.1) asks for a sum of at most \({{target}}\) per unit \(T\). Its heuristic net saving \((R - \log B)/2\) is \({{heur}}\), about \(-\tfrac12(H-R)\). The exact sum differs from the heuristic by terms that the word “about” hides. Write \(\sigma_{\ell e} = n_{\ell e}\log b - \log G_{\ell e} \in [0, \log b]\) for the unused room in the digits of \(G_{\ell e}\) (exactly one whole digit, \(\log b\), when \(G_{\ell e} = 1\)). Since \(\sum_e e\log G_{\ell e} = \log A_\ell\), one has \(k_\ell\log b = \log A_\ell + \sum_e e\,\sigma_{\ell e}\), and the sum splits exactly as</p>
+\[ \frac1T\sum_v\min_\ell\log\|S_\ell\|_v = \underbrace{\tfrac12(R - \log B)}_{\text{heuristic}} + \underbrace{\sum_{\ell,e} c_{\ell e}\,\sigma_{\ell e}}_{\text{digit room}} + \underbrace{\log b}_{T\text{ spare degrees}} + \underbrace{\sum_{p\mid ABC} \tfrac12\big(\lceil m_p/E\rceil - 1\big)\log p}_{\text{E-grouping loss}} + (\varepsilon\ \text{and rounding terms}), \]
+<p>where \(m_p\) is the exponent of \(p\), and \(c_{\ell e} \ge 0\) comes from \(\mu_1\): when block 1 attains the minimum at infinity (as in every run here), an empty factor of weight \(e\) costs \((\tfrac12+\varepsilon)e\log b\) in the entry of largest degree and about \((\tfrac12 + \varepsilon e)\log b\) in \(A\). At \(b = 2\) an empty factor of weight \(e\) in \(C\) therefore costs about \({{emptyCostC}}\,e\) nats per unit \(T\), against a total heuristic saving of a few nats. <span class="mono">abcp saving</span> prints each term and checks that they add up.</p>
+
+<figure>{{svg:waterfall}}
+<figcaption><b>Figure 1.</b> The sum in (2.1) per unit \(T\) at the best free choice \(E = {{bestE}}\), \(b = {{bestb}}\) (\(k = {{bestk}}\)), \(J_0 = 0\), \(T\to\infty\). The heuristic saving (blue) is real, but the four overheads (red) add {{bestOver}} nats and leave the sum at {{bestTot}}, that is {{bestNu}}\(\,H\), against the needed {{target}} (violet).</figcaption></figure>
+
+{{table:decomp}}
+
+<p>The two columns tell different stories. With the paper’s recipe the triple is drowned by its own bookkeeping: {{recNempty}} of the {{recNE3}} factors \(G_{\ell e}\) are 1, each takes a binary digit, and their room alone costs {{recEmpty}} nats, about {{recEmptyH}}\(\,H\), while the whole saving at the primes is {{recFin}}\(\,H\). The bound at infinity fails as well (\(\max_\ell \log\|S_\ell\|_\infty \approx\) {{recMaxH}}\(\,H\), against \(3H\)). With \(E\) and \(b\) free, the best choice keeps few factors (\(E = {{bestE}}\)), takes the smallest base \(b = 2\), and still fails by a wide margin: {{bestNempty}} empty factors cost {{bestEmpty}}, the part-empty top digits {{bestPartial}}, the spare degrees \(\log 2 = {{bestNorm}}\), and grouping the exponents 10 and 5 with \(E = 3\) gives up {{bestGroup}} of the saving at 3 and 23.</p>
+
+<h2><span class="no">4</span>How the margin moves with the parameters</h2>
+
+<figure>{{svg:heatmap}}
+<figcaption><b>Figure 2.</b> The margin \((\text{sum}/T + \zeta H)/H\) over \(E\) and every base \(b_k = \lceil c^{1/k}\rceil\) for \(2 + 3^{10}\cdot 109 = 23^5\) (\(\eta = 0.3\), \(J_0 = 0\), \(T\to\infty\)). (2.1) needs a margin \(\le 0\) (blue) and the bound \(3H\) at infinity (cells marked × fail it). Every cell is red; the box marks the best. The same grid is <span class="mono">abcview</span> view 12 and the <span class="mono">grid</span> array of <span class="mono">abcp saving --json</span>.</figcaption></figure>
+
+<figure>{{svg:scans}}
+<figcaption><b>Figure 3.</b> The sum per unit \(TH\) for the same triple along three directions; violet: the target \(-\eta/4\). (a) Every digit costs \(\log b\), so the sum falls as the base shrinks and is least at \(b = 2\). (b) A larger \(E\) groups fewer exponents together but adds empty factors whose cost grows like \(E^2\log b\); from \(E = 12\) the bound \(3H\) at infinity fails at every base. (c) \(T\) only enters through rounding: {{T1}} at \(T = 1\), {{T10}} at \(T = 10\), {{T1000}} at \(T = 1000\), {{Tlim}} in the limit.</figcaption></figure>
+
+<p><b>The base.</b> The digit room and the spare degrees are multiples of \(\log b\), so the best base is the smallest, \(b = 2\), reached at \(k \approx H/\log 2\). This is the paper’s condition \(H \ge k\log 2\) seen from the other side: once \(k > H/\log 2\) the base cannot fall further and a larger \(k\) buys nothing.</p>
+<p><b>The exponent bound \(E\).</b> Two costs pull against each other. A small \(E\) lumps a prime of exponent \(m\) into \(\lceil m/E\rceil\) factors and gives up \(\tfrac12(\lceil m/E\rceil - 1)\log p\); a large \(E\) adds empty factors whose total weight grows like \(U_0 = E(E+1)/2\). At this triple the optimum is \(E = {{bestE}}\). The paper takes \(E = \lceil 3000/\eta\rceil\) because it needs the grouping excess in (4.3) below \(\varepsilon H\) for all triples at once, and then needs \(k \ge (U_0+2)/\varepsilon\) to pay for it.</p>
+<p><b>\(T\) and \(\eta\).</b> Rounding only costs, so the limit is the minimum. The parameter \(\eta\) enters the sum only through \(\varepsilon = \eta/1000\), which moves it by less than \(10^{-3}H\), and the target \(-\eta H/4\); since the best sum is positive, (2.1) fails for every \(\eta\) up to {{etamax}}, and would fail even for \(\zeta \to 0\).</p>
+
+<h2><span class="no">5</span>Many triples</h2>
+
+<p><span class="mono">abcp sweep</span> repeats the analysis for every triple in a list: the {{nRec}} record triples of quality above 1.5 (de Smit’s table, ranks 1–13, each checked to satisfy \(A + B = C\) when parsed) and every abc hit with \(c \le 10^6\) found by the program’s own search. Each triple is tested at \(\eta = \min(0.3,\, 1 - R/H)\), so it is exceptional at the level it is tested at, with \(\zeta = \eta/4\).</p>
+
+<figure>{{svg:scatter}}
+<figcaption><b>Figure 4.</b> The best sum per unit \(TH\) (best \(E \le 40\), every base, \(J_0 = 0\), \(T\to\infty\)) at {{nAll}} real triples: all abc hits with \(c \le 10^6\) (blue) and the 13 records (orange, with the heuristic value as a hollow circle and the gap between them drawn). Every point lies above zero. The overheads are roughly constant in nats, so the gap shrinks like \(1/H\); the largest triple, at \(H = {{bestRowH}}\), comes closest.</figcaption></figure>
+
+<p>Over the {{nSweep}} triples with quality at least {{sweepQ}}, (2.1) holds at {{nHold}} and the sum is negative at {{nNeg}}. The smallest best sum is {{bestRowNu}}\(\,H\), at {{bestRowName}} (\(E = {{bestRowE}}\), \(b = 2\)), still far from the needed \(-0.075H\). The overheads at the best choice range from {{overMin}} to {{overMax}} nats per unit \(T\). The paper’s recipe is never close: its sum is at least {{recMin}}\(\,H\) at every triple. Over all {{nAll}} hits with \(c\le 10^6\) (every quality above 1) the counts are the same: {{allHold}} hold, {{allNeg}} negative.</p>
+
+{{table:records}}
+<p class="soft" style="font-size:8.2pt;margin-top:-4pt">Columns: \(H = \log c\), quality \(q\), the \(\eta\) tested, the recipe’s sum per unit \(TH\), the best sum with its \((E, b)\), the needed \(-\eta/4\), and the crossover heights of Section 6 for the best choice (\(H^*\)) and the recipe (\(H^*_{\rm rec}\)). Appendix A lists all {{nSweep}} triples.</p>
+
+<h2><span class="no">6</span>Where it starts to hold</h2>
+
+<p>To find where the construction starts to work without leaving the shape of a triple, multiply every \(\log p\) by a factor \(\lambda \ge 1\), as if every prime were replaced by one of size \(p^\lambda\). Then \(H\) and \(R\) grow by \(\lambda\), while the quality and the exponent pattern stay; the numbers are sizes only (they no longer add up), exactly as in <span class="mono">abcp triple --hypothetical</span>. The program finds the least \(\lambda\) at which (2.1) holds, for the best free choice and for the recipe, by a scan in steps of \(10^{1/16}\) followed by bisection.</p>
+
+<figure>{{svg:curve}}
+<figcaption><b>Figure 5.</b> The shape of \(2 + 3^{10}\cdot 109 = 23^5\) scaled up. Blue: best \(E\le 40\) and base; orange: the paper’s recipe (\(E = {{recE}}\), \(k\ge\) {{recK}}, so \(b = 2\)). The sum per unit \(TH\) falls towards the heuristic limit \((R-H)/2H\) as the fixed overheads are spread over a larger \(H\). The best choice crosses the target at \(H = {{topFree}}\) (\(E = {{topFreeE}}\)); the recipe at \(H \approx\) {{topRec}}; the paper’s (4.2) asks for \(H \ge\) {{H42}}.</figcaption></figure>
+
+<p>For this shape the ladder reads: the real triple at \(H = {{H}}\) (\(c\approx 6.4\cdot 10^6\)); a negative sum from \(H = {{topNeg}}\) (\(c \approx\) {{cTopNeg}}); (2.1) with the best choice from \(H = {{topFree}}\) (\(c \approx\) {{cTopFree}}); (2.1) with the recipe from \(H \approx\) {{topRec}} (\(c \approx\) {{cTopRec}}); and (4.2) from \(H \approx\) {{H42}}. The recipe’s crossover is almost exactly where the empty factors stop dominating: their cost, {{recEmpty}} nats per unit \(T\), divided by the heuristic margin \(\tfrac12(1 - 1/q) - \eta/4\), gives {{topRecEst}}.</p>
+
+<figure>{{svg:ladder}}
+<figcaption><b>Figure 6.</b> The same ladder for each of the 13 record shapes, at \(\eta = 0.3\). Black: the real triple; blue: (2.1) with the best \(E\) and \(b\); orange: (2.1) with the paper’s recipe; red bar: the paper’s sufficient height (4.2). Theorem 2.1’s \(H_{\min}\) lies further right still, beyond the page (Appendix A of the paper; <span class="mono">abcp params</span>).</figcaption></figure>
+
+<figure>{{svg:qstar}}
+<figcaption><b>Figure 7.</b> The crossover height \(H^*\) for the best choice against quality, for the {{nSweep}} triples of Section 5. Lower quality leaves a thinner heuristic margin \(\tfrac12(1 - 1/q) - \eta/4\), so the fixed overheads need a larger \(H\) to be absorbed. Over these triples \(H^*\) runs from {{hFreeMin}} to {{hFreeMax}} (median {{hFreeMed}}), that is \(c\) from about {{cFreeMin}} to {{cFreeMax}}; the recipe’s \(H^*_{\rm rec}\) runs from {{hRecMin}} to {{hRecMax}} (median {{hRecMed}}).</figcaption></figure>
+
+<h2><span class="no">7</span>What this shows, and what it does not</h2>
+
+<div class="box warn">
+<h4>Is a failure at real triples evidence against the proof? No.</h4>
+<p>Proposition 4.1 says that no list of \(M\) exceptional triples with \(H_1 \ge H_{\min}\) and \(H_{i+1} \ge \Lambda H_i\) exists, and the deduction of abc only uses it for heights above \(H_{\min}\). The probes of Section 4 are never asked to save anything at a triple that actually exists, and the paper says in (4.1)–(4.2) what it needs before its estimate applies. The computation agrees with that: the saving fails exactly where those conditions fail, and holds well before they are met.</p>
+</div>
+
+<p><b>What it does show.</b></p>
+<ul class="tight">
+<li>The heuristic “net saving of about \((H-R)/2\)” carries overheads of several nats per unit \(T\) (Section 3), which no choice of \(E\), base, \(T\) or \(J_0\) removes. At every real triple tested the overheads exceed the saving, so the local saving fails, and fails by more than the margin \(\eta H/4\).</li>
+<li>The paper’s sufficient conditions are far from sharp for this step. The recipe already satisfies (2.1) at \(H\approx\) {{topRec}} for the top shape, about {{ratio42}} times below the height {{H42}} that (4.2) requires; the slack comes from the paper’s crude bounds (\((k+1)^{U_0T}\) for the coefficients of \(h_\ell\), \(3e^{H/k}\) per degree). At the height (4.2) itself the recipe satisfies (2.1) for {{h42}} of {{n42}} shapes, each with at least {{slack42}}\(\,H\) to spare.</li>
+<li>In the paper’s own regime the estimate checks out. For the sizes \(a = 1\), \(b = 2^{10^{15}}\), \(c = 3^{630929753571457}\) (\(H \approx\) {{pH}}, run with <span class="mono">--hypothetical</span>), the recipe gives {{pNu}}\(\,H\) per unit \(T\) against the needed \(-0.075H\), and the norm at infinity of the probe for \(A\) is {{pInf}}\(\,H\) per unit \(T\), within the paper’s bound (4.7), \((H + \log A)/2 + 3\varepsilon H = {{pBound}}\,H\).</li>
+</ul>
+
+<p><b>What it does not show.</b></p>
+<ul class="tight">
+<li>It does not test Theorem 2.1, Proposition 3.1 or anything after Section 4; the program computes the probes’ norms, not the certificates \(G\). The other feasibility wall, Lemma 3.2, needs a Witt length \(s \ge 2^{\lceil 10^6/\varepsilon\rceil}\); at \(s = 2\) or 3 the vanishing conditions outnumber the unknowns (<span class="mono">abcp vanish</span>), and that is a separate question.</li>
+<li>In the paper’s regime only \(J_0 = 0\) is computed. Theorem 2.1 asks for every large multiple of \(T_0\), and for \(T \ge 1/\rho\) one has \(J_0 \ge 1\); the paper’s estimate covers that case with the margin \(3\rho + 1/T \le \varepsilon\), which we did not evaluate.</li>
+<li>The “best free choice” leaves the paper’s recipe (it varies \(E\) and \(k\) freely and ignores (4.3)’s bound on the grouping excess), which is why it can only show that failure is robust, not that a different construction could not do better at small sizes. The scaled shapes are sizes only; no real triple with \(c \approx 10^{28}\) and quality 1.63 is known, and abc predicts there are only finitely many.</li>
+</ul>
+
+<p><b>One structural remark.</b> The empty-factor cost is the price of uniformity. Section 4 needs every triple of the list to share one array of digit counts \(n_{\ell e}\) (so that the polynomials \(a_\ell\) are “the same for the whole list”), and a factor that is 1 at one triple may be large at another. So every one of the \(3E\) factors keeps at least one digit, and the degrees carry \(U_0 = E(E+1)/2\), which the paper pays for with \(k \ge (U_0+2)/\varepsilon\) and \(H \ge k\log 2\). That is the step that ties (2.1) to triples with about {{d42}} digits.</p>
+
+<h2><span class="no">8</span>Reproduce</h2>
+<pre>make -C abcpaper &amp;&amp; make -C abcpaper view
+abcpaper/abcp saving 2 6436341                  # one triple: the sum, its parts, best E and b, recipe, crossover
+abcpaper/abcp saving 2 6436341 --json top.json  # the same as data
+abcpaper/abcp sweep                             # 13 records + every hit with c &lt;= 10^6, q &gt;= 1.2, with crossovers
+abcpaper/abcp sweep --q 1.0 --no-cross          # every hit with c &lt;= 10^6
+abcpaper/abcp saving 1 2^1000000000000000 3^630929753571457 --hypothetical   # the paper's regime
+abcpaper/abcview                                # views 11 (s), 12 (m), 13 (l); t steps through the records
+(cd abcpaper/report &amp;&amp; npm ci) &amp;&amp; node abcpaper/report/build.js   # this report</pre>
+<p>The paper is the preprint at <span class="mono">github.com/openai/math</span>, <span class="mono">preprints/The-abc-conjecture-December-11-2026/paper.pdf</span>; equation numbers refer to it. The record triples are ranks 1–13 of B. de Smit’s table “Triples by quality” as listed on Wikipedia’s abc conjecture page.</p>
+
+<h2 class="newpage"><span class="no">A</span>All {{nSweep}} triples</h2>
+<p class="soft" style="font-size:8.2pt">Sorted by quality; the records are shaded. Columns as in the table of Section 5. “—” for \(H^*_{\rm rec}\) means the recipe’s \(E = \lceil 3000/\eta\rceil\) was too long to scan at that \(\eta\).</p>
+{{table:all}}
+
+</body>
+</html>

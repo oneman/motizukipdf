@@ -1,0 +1,13 @@
+{
+  "name": "abcpaper-saving-report",
+  "private": true,
+  "description": "Builds local_saving.pdf (the report on the local saving (2.1) at real triples) and the frames of the movie from abcp's JSON output (KaTeX for the math, Chromium via Playwright for the PDF)",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "@fontsource/inter": "5.2.5",
+    "@fontsource/source-serif-4": "5.3.1",
+    "katex": "0.16.11"
+  }
+}
