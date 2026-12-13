@@ -16,3 +16,6 @@ scripts/multiradial/node_modules/
 scripts/gokun/node_modules/
 /explorer/c/*.o
 /explorer/c/iutx
+
+/abc/abcdemo
+/abc/*.o
