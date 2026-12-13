@@ -13,6 +13,7 @@
 #include "tensor.h"
 #include "params.h"
 #include "curves.h"
+#include "status.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -238,45 +239,14 @@ static int cmd_rh(args *A)
 
 static int cmd_family(args *A) { family_report(stdout, (int)opt_l(A, "--j", 10)); return 0; }
 
-static const char *status_rows[][3] = {
-    { "1",     "Theorem A, explicit threshold tow6(10^15 N)", "IMPORTED [35, App. A]; size printed by `params`, small searches by `least`" },
-    { "1",     "Theorem B over Q: h(P), N^(1)(F,P), defect",  "COMPUTED (`form`); the constant is not effective, so only lower bounds" },
-    { "1, 17", "Theorem C: (17.1), Belyi Riemann-Hurwitz",     "COMPUTED (`belyi`, `rh`); the theorem itself is not" },
-    { "1, 13", "Theorem D: exceptional j for c <= N",          "COMPUTED census (`search`); the bound exp^3(C/eta) is only printed" },
-    { "1.4",   "Frey curve, Mason-Stothers, 3^(2^j) family",   "COMPUTED (`frey`, `mason`, `family`)" },
-    { "2",     "Witt vectors, ring laws, jets, weights",        "COMPUTED, exhaustive checks for small p, s (`witt`)" },
-    { "2",     "Theorem 2.1 (finite obstruction)",              "DESCRIBED: statement only; the certificates are shown to exist, not built" },
-    { "3",     "Lemma 3.2 extraction counts, (3.1)",            "COUNTED exactly for chosen eps, s, p (`vanish`); the lemma needs s >= 2^ceil(10^6/eps)" },
-    { "3",     "Lemma 3.4 zero estimate (3.3)",                 "COMPUTED recursion, in log10 (`vanish`)" },
-    { "3",     "Proposition 3.1 (certificate G mod p)",         "DESCRIBED" },
-    { "4",     "E-grouping, digits, a_l, b_e, h_l, probes",     "COMPUTED (`triple`); local saving (2.1) reported as holding or failing" },
-    { "4",     "probe matrices, ranks, Lemma 4.2 pairing",      "COMPUTED entry by entry at tiny sizes (`triple --materialize`)" },
-    { "5",     "BCH sign matrix, moments (5.1), sigma_d",       "COMPUTED exactly (`signs`)" },
-    { "5",     "Lemma 5.4 Koszul freeness",                     "TESTED degree by degree via Hilbert series (`signs`)" },
-    { "5",     "Lemma 5.1 map T",                               "DESCRIBED" },
-    { "6",     "UT_{s+1}(W_s) normal form, packets (6.1)",      "COMPUTED (`unitri`)" },
-    { "6",     "Lemma 6.3 decoding",                            "DESCRIBED" },
-    { "7",     "Hermite R_t, Lemma 7.3 heights, box (7.3)",     "COMPUTED exactly (`hermite`)" },
-    { "7",     "move words, U_s = 3 s^3 2^s",                   "COMPUTED and verified over Z (`hermite`)" },
-    { "8",     "constants (8.1), (8.7), (8.8)",                 "COMPUTED in the paper's order (`params`)" },
-    { "8",     "the two error terms (8.2)",                     "DESCRIBED" },
-    { "9",     "Theorem 9.1, tensor functional H",              "IMPORTED [34, Thm A.1], [36]: not computable here" },
-    { "9",     "rules: wire, shared label W(S), soft_w",        "COMPUTED (`tensor`)" },
-    { "10",    "joint convexity, copying lemma",                "DESCRIBED" },
-    { "10",    "Corollary 10.3 rank bound",                     "COMPUTED on small tensors (`tensor`)" },
-    { "11",    "four points (11.1), (11.2), X_m, L_c",          "COMPUTED, cancellation-free (`tensor`, `params`)" },
-    { "12",    "Figure 5 grouping, (12.1), (12.6)",             "COMPUTED: grouping checked, least B found (`tensor`, `params`)" },
-    { "13.2",  "least multiplier search",                       "COMPUTED for c <= X (`least`)" },
-    { "14-16", "number fields, proof of Theorem B",             "DESCRIBED (over Q only `form`)" },
-    { "App A", "s, k, Z_bad, tow6 sizes",                       "COMPUTED as iterated exponentials (`params`)" },
-};
+
 
 static int cmd_status(void)
 {
     printf("What abcp computes, and what it only describes\n\n");
     printf("  %-7s %-46s %s\n", "Sect.", "item", "status");
-    for (size_t i = 0; i < sizeof status_rows / sizeof status_rows[0]; i++)
-        printf("  %-7s %-46s %s\n", status_rows[i][0], status_rows[i][1], status_rows[i][2]);
+    for (int i = 0; i < abcp_nstatus; i++)
+        printf("  %-7s %-46s %s\n", abcp_status[i][0], abcp_status[i][1], abcp_status[i][2]);
     printf("\nIMPORTED results are theorems of the companion preprints [34] (adelic comparison for tensors),\n"
            "[35] (Vojta's conjecture, explicit threshold) and [36] (asymptotic spectrum of tensors).\n"
            "No part of abcp checks the proof; it runs its finite constructions and reports their hypotheses.\n");

@@ -45,5 +45,11 @@ expect "Belyi genus 2"                     "so g = 2"                           
 expect "Belyi count n - (2g - 2)"          "= n - (2g - 2) = 3 : yes"           $A belyi "(1 2 3 4 5)" "(1 2 3 4 5)"
 expect "(17.1) for a plane quartic"        "equal (exactly, times N)"           $A rh --N 4
 expect "status table"                      "IMPORTED [34, Thm A.1]"             $A status
+if [ -x ./abcview ]; then
+    d=$(mktemp -d)
+    if ./abcview --all "$d" && [ "$(ls "$d"/view-*.png 2>/dev/null | wc -l)" -eq 10 ]; then pass=$((pass + 1)); echo "ok    abcview renders its 10 views headless"
+    else fail=$((fail + 1)); echo "FAIL  abcview --all"; fi
+    rm -rf "$d"
+fi
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
