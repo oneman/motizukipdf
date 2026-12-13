@@ -169,7 +169,7 @@ scenes.push({ dur: 12, caps: [
   [6.1, 11.6, 'This film builds those matrices from triples that actually exist, computes the saving exactly, and finds where it starts to hold.']], draw(t) {
   const x = lin(0, 50, 90, 1190), y = lin(-0.2, 1.25, 600, 110);
   line(90, y(0), 1190, y(0), { color: C.axis, alpha: 0.5 * ap(t, 0.2, 1) });
-  allRows.forEach((r, i) => dot(x(r.H), y(r.best), 2.2, C.blue, 0.22 * ap(t, 0.3 + 4 * i / nAll, 0.5)));
+  allRows.forEach((r, i) => dot(x(r.H), y(r.best), 2.2, C.blue, 0.12 * ap(t, 0.3 + 4 * i / nAll, 0.5)));
   text('The local saving (2.1) at real abc triples', W / 2, 262, { size: 48, fam: SERIF, weight: 600, align: 'center', alpha: ap(t, 0.6, 1) });
   text('Why it fails at every triple that exists, and where it starts to hold', W / 2, 310, { size: 24, color: C.ink2, align: 'center', alpha: ap(t, 1.3, 1) });
   text('Section 4 of OpenAI’s “The abc conjecture” (11 December 2026)  ·  computed with abcp in abcpaper/', W / 2, 372, { size: 16, color: C.ink2, align: 'center', alpha: ap(t, 2.0, 1) });
@@ -305,7 +305,7 @@ scenes.push({ dur: 18, caps: [
   /* T scan */
   const a4 = ap(t, 12.5);
   if (a4 > 0) {
-    const Ts = TOP.T, n = Ts.length, x = i => 250 + i * (1080 - 250) / (n - 1), y = lin(-0.1, 0.85, 586, 440);
+    const Ts = TOP.T, n = Ts.length, x = i => 250 + i * (1080 - 250) / (n - 1), y = lin(-0.1, 0.85, 584, 446);
     text('sum / (T H) as T grows', 62, 446, { size: 15, color: C.ink, alpha: a4 });
     text(`${u(TOP.name)}, E = ${B.E}, b = ${B.b}, J₀ = 0`, 62, 466, { size: 13, color: C.ink2, alpha: a4 });
     hgrid(250, 1100, [0, 0.4, 0.8], y, v => v === 0 ? '0' : '+' + v.toFixed(1), { alpha: a4 });
@@ -317,7 +317,7 @@ scenes.push({ dur: 18, caps: [
     Ts.forEach((p, i) => { const ai = a4 * (i / (n - 1) <= pr ? 1 : 0); dot(x(i), y(p.nu), 4.5, C.blue, ai, C.bg);
       if ([0, 4, n - 1].includes(i)) text(sg(p.nu, 3), x(i), y(p.nu) - 10, { size: 13, align: 'center', alpha: ai });
     });
-    Ts.forEach((p, i) => text('T = ' + (p.T ? (p.T >= 1e4 ? '10' + usup(Math.round(Math.log10(p.T))) : String(p.T)) : '∞'), x(i), 452, { size: 12, color: C.ink2, align: 'center', alpha: a4 }));
+    Ts.forEach((p, i) => text('T = ' + (p.T ? (p.T >= 1e4 ? '10' + usup(Math.round(Math.log10(p.T))) : String(p.T)) : '∞'), x(i), 603, { size: 12, color: C.ink2, align: 'center', alpha: a4 }));
   }
 } });
 

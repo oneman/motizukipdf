@@ -147,3 +147,11 @@ IMPORTED marks a theorem of a companion preprint: [34] *Adelic comparison for te
 Hodge filtrations*, [35] *Vojta's conjecture and strong Bombieri–Lang*, [36] *Euclidean
 geometry in the asymptotic spectrum of tensors*. DESCRIBED marks a step the paper proves
 that is shown in the output but not executed. No part of this program checks the proof.
+
+## The report and the film on the local saving (2.1)
+
+    make -C abcpaper report    # report/local_saving.pdf (US Letter), from abcp's --json output
+    make -C abcpaper movie     # movie/local_saving.mp4 (1920x1080, about 4 min, captions burned in) + .srt
+
+Both need Node, Playwright with Chromium, and ffmpeg (the film). `node abcpaper/movie/build.js --stills 20,75,130`
+writes single frames to movie/stills/ for a quick look.
