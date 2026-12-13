@@ -30,4 +30,15 @@ check: abcp
 clean:
 	rm -f abcp abcview src/*.o
 
-.PHONY: all view check clean
+# the report (report/local_saving.pdf) and the film (movie/local_saving.mp4 + .srt).
+# Needs Node, Playwright with Chromium, and ffmpeg; `npm ci` in report/ fetches KaTeX and the fonts.
+report: abcp
+	cd report && npm ci --no-audit --no-fund
+	node report/build.js
+
+movie: abcp
+	test -d report/node_modules || (cd report && npm ci --no-audit --no-fund)
+	test -f report/data/sweep-all.json || node report/build.js
+	node movie/build.js
+
+.PHONY: all view check clean report movie
